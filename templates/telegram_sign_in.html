@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Вход через Telegram — FlankVPN{% endblock %}
+{% block content %}
+<section class="auth auth-modern"><div class="auth-card card">
+<h1>Вход через Telegram</h1>
+<p class="muted">Открой бота, нажми Start и подтверди вход. Затем вернись в этот браузер. Запрос действует 5 минут.</p>
+{% if token %}
+<a class="btn primary full" href="https://t.me/flankvpn_bot?start=web_{{ token }}" target="_blank" rel="noopener noreferrer">Открыть Telegram</a>
+<form method="post" class="stack auth-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn primary full">Завершить вход</button>
+</form>
+{% endif %}
+<p><a href="{{ url_for('telegram_sign_in') }}">Начать заново</a></p>
+<p><a href="{{ url_for('login') }}">Войти по email</a></p>
+</div></section>
+{% endblock %}
