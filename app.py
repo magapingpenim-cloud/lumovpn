@@ -1116,6 +1116,7 @@ def telegram_webhook(secret):
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
   if callback_data=="claim_trial":
+   if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
    linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
    trial_user=db.session.get(User,linked.user_id) if linked else None
    if not trial_user:
@@ -1129,7 +1130,7 @@ def telegram_webhook(secret):
     if not linked:
      db.session.add(TelegramAccount(telegram_id=telegram_id,user_id=trial_user.id))
      db.session.flush()
-   previous_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="active").first()
+   previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status=="active").first()
    pending_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="processing").first()
    if previous_trial:
     send("🎁 Пробные 10 дней уже были активированы для этого Telegram-аккаунта. Повторно получить пробный период нельзя.\n\nОткрой «🔐 Моя подписка», чтобы посмотреть доступ.",keyboard=True)
@@ -1148,8 +1149,17 @@ def telegram_webhook(secret):
      if failed:
       failed.status="error"; failed.error_message=str(e)[:400]; db.session.commit()
      send("Не удалось автоматически выдать пробные 10 дней. Попробуй позже или напиши в поддержку FlankVPN.")
+  elif callback_data=="my_subscription":
+   if chat.get("type")!="private": return {"ok":True}
+   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
+   user=db.session.get(User,linked.user_id) if linked else None
+   if not user or not user.subscription_expires_at or user.subscription_expires_at<=datetime.utcnow():
+    send("Действующей подписки нет.",keyboard=False)
+   else:
+    order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.subscription_url.isnot(None)).order_by(Order.created_at.desc()).first()
+    send("🔐 Твоя подписка:\n"+str(order.subscription_url)+"\n\nДобавь ссылку в Happ или INCY." if order else "Ссылка пока недоступна.",keyboard=False)
   elif callback_data=="about_vpn":
-   send("FlankVPN — VPN для повседневного использования. Подключение через Happ или INCY, до 3 устройств в одной подписке.",keyboard=False,inline=[[{"text":"10 дней бесплатно","url":"https://flankvpn.ru/?source=telegram"}],[{"text":"Тарифы","callback_data":"show_tariffs"}]])
+   send("FlankVPN — VPN для повседневного использования. Подключение через Happ или INCY, до 3 устройств в одной подписке.",keyboard=False,inline=[[{"text":"10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"Тарифы","callback_data":"show_tariffs"}]])
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
@@ -1266,14 +1276,12 @@ def telegram_webhook(secret):
    "📱 До 3 устройств в одной подписке\n"
    "🌐 Удобное подключение к сайтам и приложениям\n\n"
    "Попробуй FlankVPN и выбери подходящий тариф.")
-  welcome_buttons=[[{"text":"🚀 Открыть FlankVPN","web_app":{"url":"https://flankvpn.ru/?source=telegram"}}]] if chat.get("type")=="private" else [[{"text":"Открыть FlankVPN","url":"https://flankvpn.ru/?source=telegram"}]]
+  welcome_buttons=[[{"text":"🎁 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"🌐 Тарифы","callback_data":"show_tariffs"}],[{"text":"🔐 Моя подписка","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}],[{"text":"Сайт FlankVPN","url":"https://flankvpn.ru/?source=telegram"}]]
   if chat.get("type")=="private":
    try:
-    menu_response=requests.post("https://api.telegram.org/bot"+token+"/setChatMenuButton",
-     json={"chat_id":chat_id,"menu_button":{"type":"web_app","text":"FlankVPN","web_app":{"url":"https://flankvpn.ru/?source=telegram"}}},timeout=8)
-    menu_response.raise_for_status()
+    requests.post("https://api.telegram.org/bot"+token+"/setChatMenuButton",json={"chat_id":chat_id,"menu_button":{"type":"commands"}},timeout=8).raise_for_status()
    except Exception:
-    app.logger.warning("Could not set Telegram Mini App menu button")
+    app.logger.warning("Could not restore Telegram command menu")
   image_url=os.getenv("FLANKVPN_PROMO_IMAGE_URL","").strip()
   if image_url:
    try:
@@ -1286,7 +1294,7 @@ def telegram_webhook(secret):
     send(welcome,keyboard=False,inline=welcome_buttons)
   else:
    send(welcome,keyboard=False,inline=welcome_buttons)
-  send("Открой приложение кнопкой FlankVPN.",keyboard=True)
+  send("Выбери нужный раздел. Бесплатный доступ можно получить без email и пароля.",keyboard=True)
  elif text_in in ("🌐 Тарифы","/tariffs"):
   show_tariffs()
  elif text_in in ("📦 Мои заказы","/orders"):
