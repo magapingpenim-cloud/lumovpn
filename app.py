@@ -971,165 +971,24 @@ def telegram_webhook(secret):
            [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]])
  cmd=text_in.split(maxsplit=1)[0].lower() if text_in else ""
  arg=text_in.split(maxsplit=1)[1].strip() if len(text_in.split(maxsplit=1))>1 else ""
- # Email/password authentication is handled as a private, multi-step Telegram flow.
- auth=TelegramAuthSession.query.filter_by(telegram_id=telegram_id).first()
- if cmd in ("/register","/login"):
-  if auth:
-   db.session.delete(auth)
-  auth=TelegramAuthSession(telegram_id=telegram_id,stage="register_email" if cmd=="/register" else "login_email")
-  db.session.add(auth); db.session.commit()
-  send("✉️ Введи email, который хочешь использовать для аккаунта FlankVPN." if cmd=="/register" else "✉️ Введи email своего аккаунта FlankVPN.",keyboard=False)
+ if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
+ def bot_user(create=False):
+  email="telegram_"+telegram_id+"@telegram.flankvpn.local"
+  user=User.query.filter_by(email=email).first()
+  if not user and create:
+   nick=("tg_"+telegram_id[-30:])[:40]
+   if User.query.filter_by(nickname=nick).first(): nick=("tg_"+telegram_id[-20:]+"_"+secrets.token_hex(3))[:40]
+   user=User(nickname=nick,email=email,password_hash=generate_password_hash(secrets.token_urlsafe(32)))
+   db.session.add(user); db.session.flush()
+  return user
+ if cmd in ("/register","/login","/account"):
+  send("Регистрация не нужна. Доступ привязан к твоему Telegram. Открой /start.")
   return {"ok":True}
- if cmd=="/cancel":
-  if auth: db.session.delete(auth); db.session.commit()
-  send("Действие отменено. Используй /register или /login для входа.",keyboard=True)
-  return {"ok":True}
- if auth and cmd=="/start":
-  db.session.delete(auth); db.session.commit(); auth=None
- if auth and not callback_data:
-  value=text_in.strip()
-  if auth.stage in ("register_email","login_email"):
-   email=value.lower()
-   if len(email)>160 or "@" not in email or email.startswith("@") or email.endswith("@"):
-    send("Похоже, email введён неверно. Отправь корректный адрес, например name@example.com. Для отмены — /cancel.",keyboard=False)
-    return {"ok":True}
-   user=User.query.filter(func.lower(User.email)==email).first()
-   if auth.stage=="register_email":
-    if user and not email.endswith("@telegram.flankvpn.local"):
-     auth.stage="login_password"; auth.email=email; auth.attempts=0; auth.updated_at=datetime.utcnow(); db.session.commit()
-     send("Этот email уже зарегистрирован. Введи пароль от аккаунта FlankVPN, чтобы привязать Telegram.",keyboard=False)
-     return {"ok":True}
-    linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-    if linked:
-     linked_user=db.session.get(User,linked.user_id)
-     if linked_user and not linked_user.email.endswith("@telegram.flankvpn.local"):
-      db.session.delete(auth); db.session.commit()
-      send("Этот Telegram уже привязан к аккаунту. Используй /login для входа в другой аккаунт или продолжай пользоваться текущим.",keyboard=True)
-      return {"ok":True}
-    auth.email=email; auth.stage="register_password"; auth.updated_at=datetime.utcnow(); db.session.commit()
-    send("🔐 Придумай пароль длиной не менее 8 символов — как на сайте FlankVPN. Не отправляй пароль никому, кроме этого бота. Для отмены — /cancel.",keyboard=False)
-   else:
-    if not user or email.endswith("@telegram.flankvpn.local"):
-     send("Аккаунт с таким email не найден. Проверь адрес или используй /register для регистрации.",keyboard=False)
-     return {"ok":True}
-    auth.email=email; auth.stage="login_password"; auth.updated_at=datetime.utcnow(); db.session.commit()
-    send("🔐 Теперь введи пароль от аккаунта. Для отмены — /cancel.",keyboard=False)
-   return {"ok":True}
-  if auth.stage in ("register_password","login_password") and message.get("message_id"):
-   # Remove the password message from the chat as soon as it has been read.
-   try:
-    requests.post("https://api.telegram.org/bot"+token+"/deleteMessage",json={"chat_id":chat_id,"message_id":message["message_id"]},timeout=5)
-   except Exception:
-    app.logger.warning("Could not delete a password message from Telegram chat %s",chat_id)
-  if auth.stage=="register_password":
-   if len(value)<8 or len(value)>128:
-    send("Пароль должен содержать от 8 до 128 символов. Попробуй ещё раз или отправь /cancel.",keyboard=False)
-    return {"ok":True}
-   api_key=os.getenv("RESEND_API_KEY","").strip()
-   sender=os.getenv("RESEND_FROM_EMAIL","").strip()
-   if not api_key or not sender:
-    send("Регистрация временно недоступна: отправка email не настроена. Попробуй позже.",keyboard=False)
-    return {"ok":True}
-   code="".join(secrets.choice(string.digits) for _ in range(6))
-   try:
-    response=requests.post("https://api.resend.com/emails",
-     headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-     json={"from":sender,"to":[auth.email],"subject":"Код подтверждения FlankVPN",
-      "html":f"<div style='font-family:Arial,sans-serif'><h2>FlankVPN</h2><p>Код подтверждения регистрации:</p><p style='font-size:32px;font-weight:bold;letter-spacing:8px'>{code}</p><p>Код действует 10 минут. Если ты не регистрировался, проигнорируй письмо.</p></div>",
-      "text":f"Код подтверждения FlankVPN: {code}. Он действует 10 минут."},timeout=15)
-    response.raise_for_status()
-    auth.password_hash=generate_password_hash(value); auth.code_hash=generate_password_hash(code)
-    auth.stage="register_verify"; auth.expires_at=datetime.utcnow()+timedelta(minutes=10)
-    auth.attempts=0; auth.updated_at=datetime.utcnow(); db.session.commit()
-    send("📨 Код отправлен на твою почту. Введи 6 цифр из письма. Код действует 10 минут.",keyboard=False)
-   except Exception:
-    db.session.rollback(); app.logger.exception("Telegram registration verification email failed")
-    send("Не удалось отправить код. Проверь почту позже или попробуй снова командой /register.",keyboard=False)
-   return {"ok":True}
-  if auth.stage=="register_verify":
-   if datetime.utcnow()>(auth.expires_at or datetime.min):
-    db.session.delete(auth); db.session.commit()
-    send("⌛ Код истёк. Начни регистрацию заново командой /register.",keyboard=False)
-    return {"ok":True}
-   if auth.attempts>=5:
-    db.session.delete(auth); db.session.commit()
-    send("Слишком много попыток. Начни регистрацию заново командой /register.",keyboard=False)
-    return {"ok":True}
-   auth.attempts+=1
-   if not value.isdigit() or len(value)!=6 or not check_password_hash(auth.code_hash or "",value):
-    db.session.commit(); send("Неверный код. Проверь письмо и попробуй ещё раз.",keyboard=False)
-    return {"ok":True}
-   email=auth.email
-   existing=User.query.filter(func.lower(User.email)==email).first()
-   if existing and not email.endswith("@telegram.flankvpn.local"):
-    db.session.delete(auth); db.session.commit()
-    send("Этот email уже зарегистрирован. Войди через /login.",keyboard=False)
-    return {"ok":True}
-   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-   account_user=db.session.get(User,linked.user_id) if linked else None
-   if account_user and not account_user.email.endswith("@telegram.flankvpn.local"):
-    db.session.delete(auth); db.session.commit()
-    send("У этого Telegram уже есть привязанный аккаунт. Для смены аккаунта сначала отвяжи Telegram в личном кабинете.",keyboard=True)
-    return {"ok":True}
-   shadow_email="telegram_"+telegram_id+"@telegram.flankvpn.local"
-   shadow_user=User.query.filter_by(email=shadow_email).first()
-   user=account_user or shadow_user or existing
-   if not user:
-    nick=("tg_"+telegram_id[-30:])[:40]
-    if User.query.filter(func.lower(User.nickname)==nick.lower()).first():
-     nick=("tg_"+telegram_id[-20:]+"_"+secrets.token_hex(4))[:40]
-    user=User(nickname=nick,email=email,password_hash=auth.password_hash)
-    db.session.add(user); db.session.flush()
-   else:
-    user.email=email; user.password_hash=auth.password_hash
-   if not linked:
-    other_link=TelegramAccount.query.filter_by(user_id=user.id).first()
-    if other_link and other_link.telegram_id!=telegram_id:
-     db.session.delete(auth); db.session.commit()
-     send("Этот аккаунт уже привязан к другому Telegram.",keyboard=False)
-     return {"ok":True}
-    db.session.add(TelegramAccount(telegram_id=telegram_id,user_id=user.id))
-   db.session.delete(auth); db.session.commit()
-   send("✅ Регистрация завершена! Email подтверждён, аккаунт привязан к Telegram. Теперь доступны тарифы, заказы и управление подпиской.",keyboard=True)
-   return {"ok":True}
-  if auth.stage=="login_password":
-   user=User.query.filter(func.lower(User.email)==(auth.email or "").lower()).first()
-   if not user or not check_password_hash(user.password_hash,value):
-    auth.attempts+=1
-    if auth.attempts>=5:
-     db.session.delete(auth); db.session.commit()
-     send("Слишком много неверных попыток. Начни вход заново командой /login.",keyboard=False)
-    else:
-     db.session.commit(); send("Неверный пароль. Попробуй ещё раз или отправь /cancel.",keyboard=False)
-    return {"ok":True}
-   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-   other_link=TelegramAccount.query.filter_by(user_id=user.id).first()
-   if (linked and linked.user_id!=user.id) or (other_link and other_link.telegram_id!=telegram_id):
-    db.session.delete(auth); db.session.commit()
-    send("Этот аккаунт или Telegram уже привязан к другому пользователю. Обратись в поддержку для безопасной перепривязки.",keyboard=False)
-    return {"ok":True}
-   if not linked:
-    db.session.add(TelegramAccount(telegram_id=telegram_id,user_id=user.id))
-   db.session.delete(auth); db.session.commit()
-   send("✅ Вход выполнен! Telegram привязан к твоему аккаунту FlankVPN. Заказы и подписка синхронизированы.",keyboard=True)
-   return {"ok":True}
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
   if callback_data=="claim_trial":
    if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
-   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-   trial_user=db.session.get(User,linked.user_id) if linked else None
-   if not trial_user:
-    trial_email="telegram_"+telegram_id+"@telegram.flankvpn.local"
-    trial_user=User.query.filter_by(email=trial_email).first()
-    if not trial_user:
-     nick=("tg_"+telegram_id[-30:])[:40]
-     if User.query.filter_by(nickname=nick).first(): nick=("tg_"+telegram_id[-20:]+"_"+secrets.token_hex(3))[:40]
-     trial_user=User(nickname=nick,email=trial_email,password_hash=generate_password_hash(secrets.token_urlsafe(32)))
-     db.session.add(trial_user); db.session.flush()
-    if not linked:
-     db.session.add(TelegramAccount(telegram_id=telegram_id,user_id=trial_user.id))
-     db.session.flush()
+   trial_user=bot_user(True)
    previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status=="active").first()
    pending_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="processing").first()
    if previous_trial:
@@ -1151,8 +1010,7 @@ def telegram_webhook(secret):
      send("Не удалось автоматически выдать пробные 10 дней. Попробуй позже или напиши в поддержку FlankVPN.")
   elif callback_data=="my_subscription":
    if chat.get("type")!="private": return {"ok":True}
-   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-   user=db.session.get(User,linked.user_id) if linked else None
+   user=bot_user()
    if not user or not user.subscription_expires_at or user.subscription_expires_at<=datetime.utcnow():
     send("Действующей подписки нет.",keyboard=False)
    else:
@@ -1165,7 +1023,7 @@ def telegram_webhook(secret):
   elif callback_data=="support_info":
    send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.")
   elif callback_data=="account_auth":
-   send("👤 Аккаунт FlankVPN\n\n/register — регистрация по email и паролю с подтверждением почты\n/login — вход в существующий аккаунт",keyboard=False)
+   send("Доступ привязан к Telegram. Регистрация не нужна.",keyboard=False)
   elif callback_data.startswith("tariff:"):
    key=callback_data.split(":",1)[1]
    if key not in ("1","3","12"):
@@ -1195,27 +1053,16 @@ def telegram_webhook(secret):
       send("Онлайн-оплата временно не настроена. Напиши в поддержку или попробуй позже.")
      else:
       try:
-       # Reuse the website account when this Telegram is linked, so purchases
-       # from either channel extend the same H1 client and subscription.
-       linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-       shadow=db.session.get(User,linked.user_id) if linked else None
-       if not shadow:
-        shadow_email="telegram_"+telegram_id+"@telegram.flankvpn.local"
-        shadow=User.query.filter_by(email=shadow_email).first()
-        if not shadow:
-         internal_nick=("tg_"+telegram_id[-30:])[:40]
-         if User.query.filter_by(nickname=internal_nick).first(): internal_nick=("tg_"+telegram_id[-20:]+"_"+secrets.token_hex(3))[:40]
-         shadow=User(nickname=internal_nick,email=shadow_email,password_hash=generate_password_hash(secrets.token_urlsafe(32)))
-         db.session.add(shadow); db.session.flush()
+       shadow=bot_user(True)
        amount=int(tariff["price"])
-       order=Order(user_id=shadow.id,nickname=shadow.nickname,email=(shadow.email if linked else ""),telegram_id=telegram_id,tariff_key=key,amount=amount,payment_method="sbp",status="awaiting_payment")
+       order=Order(user_id=shadow.id,nickname=shadow.nickname,email="",telegram_id=telegram_id,tariff_key=key,amount=amount,payment_method="sbp",status="awaiting_payment")
        db.session.add(order)
        db.session.flush()
        response=requests.post("https://api.yookassa.ru/v3/payments",
         auth=(shop_id,secret_key),
         headers={"Idempotence-Key":f"flankvpn-telegram-order-{order.id}","Content-Type":"application/json"},
         json={"amount":{"value":f"{order.amount}.00","currency":"RUB"},"payment_method_data":{"type":"sbp"},"capture":True,
-         "confirmation":{"type":"redirect","return_url":"https://flankvpn.ru/"},
+         "confirmation":{"type":"redirect","return_url":"https://t.me/flankvpn_bot"},
          "description":f"FlankVPN Telegram order #{order.id}",
          "metadata":{"order_id":str(order.id),"user_id":str(order.user_id),"tariff_key":order.tariff_key,"telegram_id":telegram_id}},
         timeout=20)
@@ -1276,7 +1123,7 @@ def telegram_webhook(secret):
    "📱 До 3 устройств в одной подписке\n"
    "🌐 Удобное подключение к сайтам и приложениям\n\n"
    "Попробуй FlankVPN и выбери подходящий тариф.")
-  welcome_buttons=[[{"text":"🎁 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"🌐 Тарифы","callback_data":"show_tariffs"}],[{"text":"🔐 Моя подписка","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}],[{"text":"Сайт FlankVPN","url":"https://flankvpn.ru/?source=telegram"}]]
+  welcome_buttons=[[{"text":"🎁 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"🌐 Тарифы","callback_data":"show_tariffs"}],[{"text":"🔐 Моя подписка","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   if chat.get("type")=="private":
    try:
     requests.post("https://api.telegram.org/bot"+token+"/setChatMenuButton",json={"chat_id":chat_id,"menu_button":{"type":"commands"}},timeout=8).raise_for_status()
@@ -1298,8 +1145,7 @@ def telegram_webhook(secret):
  elif text_in in ("🌐 Тарифы","/tariffs"):
   show_tariffs()
  elif text_in in ("📦 Мои заказы","/orders"):
-  linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-  order_filter=or_(Order.telegram_id==telegram_id,Order.user_id==linked.user_id) if linked else (Order.telegram_id==telegram_id)
+  order_filter=(Order.telegram_id==telegram_id)
   orders=Order.query.filter(order_filter).order_by(Order.created_at.desc()).limit(10).all()
   if not orders: send("Заказов пока нет. Выбери «🌐 Тарифы», чтобы оформить подписку.")
   else:
@@ -1310,8 +1156,7 @@ def telegram_webhook(secret):
     lines.append(f"#{order.id} · {title} · {order.amount} ₽ · {labels.get(order.status,order.status)}")
    send("\n".join(lines))
  elif text_in in ("🔐 Моя подписка","/subscription"):
-  linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
-  order_filter=or_(Order.telegram_id==telegram_id,Order.user_id==linked.user_id) if linked else (Order.telegram_id==telegram_id)
+  order_filter=(Order.telegram_id==telegram_id)
   active_order=Order.query.filter(order_filter,Order.status=="active",Order.subscription_url.isnot(None)).order_by(Order.created_at.desc()).first()
   if not active_order:
    send("Активная подписка не найдена. Если ты только что оплатил, подожди подтверждения платежа или напиши в поддержку.")
