@@ -343,6 +343,12 @@ class SupportMessage(db.Model):
  user=db.relationship("User",backref=db.backref("support_messages",lazy=True))
 
 
+class TelegramWebLogin(db.Model):
+ token=db.Column(db.String(64),primary_key=True)
+ expires_at=db.Column(db.DateTime,nullable=False)
+ user_id=db.Column(db.Integer,db.ForeignKey("user.id"),nullable=True)
+ used=db.Column(db.Boolean,default=False,nullable=False)
+
 class TelegramAccount(db.Model):
  id=db.Column(db.Integer,primary_key=True)
  telegram_id=db.Column(db.String(40),unique=True,nullable=False,index=True)
@@ -789,6 +795,28 @@ def login():
   flash("Неверный email или пароль.","error")
  return render_template("auth.html",mode="login")
 
+@app.route("/telegram/sign-in",methods=["GET","POST"])
+@limiter.limit("20 per minute")
+def telegram_sign_in():
+ if current_user.is_authenticated: return redirect(url_for("dashboard"))
+ if request.method=="POST":
+  token=session.get("tg_web_login")
+  row=db.session.get(TelegramWebLogin,token) if token else None
+  if row and row.user_id and not row.used and row.expires_at>datetime.utcnow():
+   uid=row.user_id
+   changed=TelegramWebLogin.query.filter_by(token=token,used=False,user_id=uid).filter(TelegramWebLogin.expires_at>datetime.utcnow()).update({"used":True})
+   db.session.commit()
+   if changed==1:
+    user=db.session.get(User,uid)
+    if user:
+     session.pop("tg_web_login",None); login_user(user); return redirect(url_for("dashboard"))
+  flash("Подтверди вход в Telegram. Если время истекло, начни заново.","error")
+  return render_template("telegram_sign_in.html",token=token)
+ token=secrets.token_urlsafe(24)
+ db.session.add(TelegramWebLogin(token=token,expires_at=datetime.utcnow()+timedelta(minutes=5)))
+ db.session.commit(); session["tg_web_login"]=token
+ return render_template("telegram_sign_in.html",token=token)
+
 @app.route("/forgot-password",methods=["GET","POST"])
 @limiter.limit("3 per hour",methods=["POST"])
 def forgot_password():
@@ -981,6 +1009,25 @@ def telegram_webhook(secret):
    user=User(nickname=nick,email=email,password_hash=generate_password_hash(secrets.token_urlsafe(32)))
    db.session.add(user); db.session.flush()
   return user
+ if cmd=="/start" and arg.startswith("web_"):
+  challenge=arg[4:]
+  row=db.session.get(TelegramWebLogin,challenge)
+  if not row or row.used or row.user_id or row.expires_at<=datetime.utcnow():
+   send("Запрос входа недействителен. Начни заново на сайте."); return {"ok":True}
+  send("Подтверди вход на сайт FlankVPN только если ты сам открыл страницу входа.",keyboard=False,inline=[[{"text":"Подтвердить вход","callback_data":"web_login:"+challenge}]])
+  return {"ok":True}
+ if callback_data.startswith("web_login:"):
+  challenge=callback_data.split(":",1)[1]
+  row=db.session.get(TelegramWebLogin,challenge)
+  if not row or row.used or row.user_id or row.expires_at<=datetime.utcnow():
+   answer_callback("Запрос истёк или уже подтверждён."); return {"ok":True}
+  user=bot_user(True)
+  changed=TelegramWebLogin.query.filter_by(token=challenge,used=False,user_id=None).filter(TelegramWebLogin.expires_at>datetime.utcnow()).update({"user_id":user.id})
+  if changed==1:
+   db.session.commit(); answer_callback("Вход подтверждён"); send("Вход подтверждён. Вернись в браузер и нажми «Завершить вход».")
+  else:
+   db.session.rollback(); answer_callback("Запрос уже обработан.")
+  return {"ok":True}
  if cmd in ("/register","/login","/account"):
   send("Регистрация не нужна. Доступ привязан к твоему Telegram. Открой /start.")
   return {"ok":True}
