@@ -10,7 +10,7 @@ from sqlalchemy import func, inspect, text, or_
 from html import escape
 from authlib.integrations.flask_client import OAuth
 import jwt
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 # Refuse to start with a publicly known fallback signing key.
@@ -20,7 +20,7 @@ if len(_secret_key)<32 or _secret_key=="dev-only-change-me":
 app=Flask(__name__); app.config["SECRET_KEY"]=_secret_key
 # Trust only the platform proxy address/protocol headers; never accept forwarded host values.
 app.wsgi_app=ProxyFix(app.wsgi_app,x_for=1,x_proto=1)
-app.config.update(SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="None",PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
+app.config.update(SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
 csrf=CSRFProtect(app)
 limiter=Limiter(get_remote_address,app=app,default_limits=[],storage_uri=os.getenv("RATELIMIT_STORAGE_URI","memory://"),headers_enabled=True)
 dburl=os.getenv("DATABASE_URL","sqlite:///flankvpn.db")
@@ -512,7 +512,7 @@ def globals_(): return {"tariffs":TARIFFS,"payments":PAYMENTS}
 
 @app.after_request
 def prevent_auth_page_cache(response):
- if request.path in ("/login","/register","/verify-email"):
+ if response.mimetype=="text/html" or request.path in ("/login","/register","/verify-email","/telegram/sign-in"):
   response.headers["Cache-Control"]="no-store, no-cache, must-revalidate, max-age=0"
   response.headers["Pragma"]="no-cache"
   response.headers["Expires"]="0"
@@ -526,6 +526,13 @@ def apply_security_headers(response):
  if request.is_secure:
   response.headers.setdefault("Strict-Transport-Security","max-age=31536000; includeSubDomains")
  return response
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+ if request.endpoint in ("login","register","telegram_sign_in","verify_email","forgot_password"):
+  flash("Сессия истекла или браузер не сохранил cookies. Повтори действие в этом браузере.","error")
+  return redirect(url_for(request.endpoint),code=303)
+ return "Сессия истекла. Обнови страницу и повтори действие.",400
 
 @app.route("/")
 def index():
