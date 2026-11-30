@@ -237,6 +237,30 @@ class Order(db.Model):
  id=db.Column(db.Integer,primary_key=True); user_id=db.Column(db.Integer,db.ForeignKey("user.id"),nullable=False); nickname=db.Column(db.String(40),nullable=False); email=db.Column(db.String(160),nullable=False); tariff_key=db.Column(db.String(8),nullable=False); amount=db.Column(db.Integer,nullable=False); payment_method=db.Column(db.String(12),nullable=False); status=db.Column(db.String(24),default="awaiting_payment"); created_at=db.Column(db.DateTime,default=datetime.utcnow); subscription_url=db.Column(db.Text); error_message=db.Column(db.Text); requested_days=db.Column(db.Integer); telegram_id=db.Column(db.String(40),nullable=True,index=True); yookassa_payment_id=db.Column(db.String(100),nullable=True,index=True); promo_code=db.Column(db.String(40),nullable=True); discount_percent=db.Column(db.Integer,nullable=False,default=0); requested_devices=db.Column(db.Integer,nullable=False,default=3); traffic_limit_gb=db.Column(db.Integer,nullable=False,default=0)
  user=db.relationship("User",backref=db.backref("orders",lazy=True))
 
+class TrialClaim(db.Model):
+ identity=db.Column(db.String(200),primary_key=True)
+ created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+
+def reserve_trial(user,telegram_id=None):
+ from sqlalchemy.exc import IntegrityError
+ email=user.email.strip().lower()
+ ids={str(telegram_id)} if telegram_id else set()
+ if email.startswith("telegram_") and email.endswith("@telegram.flankvpn.local"):
+  ids.add(email[len("telegram_"):].split("@",1)[0])
+ linked=TelegramAccount.query.filter_by(user_id=user.id).first()
+ if linked: ids.add(linked.telegram_id)
+ keys={"email:"+email,"user:"+str(user.id)} | {"telegram:"+i for i in ids}
+ conditions=[Order.user_id==user.id,func.lower(Order.email)==email]
+ if ids: conditions.append(Order.telegram_id.in_(ids))
+ if Order.query.filter(Order.tariff_key=="trial",or_(*conditions)).first(): return False
+ try:
+  with db.session.begin_nested():
+   for key in sorted(keys): db.session.add(TrialClaim(identity=key))
+   db.session.flush()
+  return True
+ except IntegrityError:
+  return False
+
 class SubscriptionNotice(db.Model):
  id=db.Column(db.Integer,primary_key=True)
  user_id=db.Column(db.Integer,db.ForeignKey("user.id"),nullable=False,index=True)
@@ -625,6 +649,9 @@ def verify_email():
     referred_by_user_id=referrer.id if referrer else None)
    db.session.add(user); db.session.flush()
    ensure_referral_code(user)
+   if not reserve_trial(user):
+    db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); login_user(user)
+    flash("Бесплатный период уже использован.","error"); return redirect(url_for("dashboard"))
    trial=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing")
    db.session.add(trial); db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); session.pop("referral_referrer_id",None); login_user(user)
    funnel_mark("registered",user_id=user.id)
@@ -694,6 +721,8 @@ def create_social_account(email, provider_sub, provider):
  try:
   db.session.flush()
   ensure_referral_code(user)
+  if not reserve_trial(user):
+   db.session.commit(); return user,True
   trial=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing")
   db.session.add(trial)
   db.session.commit()
@@ -1056,7 +1085,7 @@ def telegram_webhook(secret):
   if callback_data=="claim_trial":
    if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
    trial_user=bot_user(True)
-   previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status=="active").first()
+   previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status!="processing").first()
    pending_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="processing").first()
    if previous_trial:
     send("🎁 Пробные 10 дней уже были активированы для этого Telegram-аккаунта. Повторно получить пробный период нельзя.\n\nОткрой «🔐 Моя подписка», чтобы посмотреть доступ.",keyboard=True)
@@ -1064,6 +1093,8 @@ def telegram_webhook(secret):
     send("⏳ Твой пробный период уже создаётся. Подожди немного и открой «🔐 Моя подписка».")
    else:
     try:
+     if not reserve_trial(trial_user,telegram_id):
+      db.session.rollback(); send("Пробный период уже использован или создаётся.",keyboard=False,inline=back_buttons()); return {"ok":True}
      trial_order=Order(user_id=trial_user.id,nickname=trial_user.nickname,email=trial_user.email,telegram_id=telegram_id,tariff_key="trial",amount=0,payment_method="trial",status="processing",requested_days=10)
      db.session.add(trial_order); db.session.commit()
      provision(trial_order)
