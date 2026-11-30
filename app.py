@@ -558,6 +558,11 @@ def handle_csrf_error(error):
   return redirect(url_for(request.endpoint),code=303)
  return "Сессия истекла. Обнови страницу и повтори действие.",400
 
+@app.route("/trial")
+def trial_intro():
+ final_step=request.args.get("step")=="2"
+ return render_template("trial_intro.html",final_step=final_step)
+
 @app.route("/")
 def index():
  return render_template("index.html")
