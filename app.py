@@ -649,28 +649,10 @@ def verify_email():
     referred_by_user_id=referrer.id if referrer else None)
    db.session.add(user); db.session.flush()
    ensure_referral_code(user)
-   if not reserve_trial(user):
-    db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); login_user(user)
-    flash("Бесплатный период уже использован.","error"); return redirect(url_for("dashboard"))
-   trial=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing")
-   db.session.add(trial); db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); session.pop("referral_referrer_id",None); login_user(user)
+   db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); session.pop("referral_referrer_id",None); login_user(user)
    funnel_mark("registered",user_id=user.id)
    notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
-   try:
-    provision(trial)
-    funnel_mark("trial_active",user_id=user.id)
-    email_sent=send_subscription_email(trial)
-    notify_admin_telegram(f"🆓 Бесплатный пробный период выдан\nНикнейм: {trial.nickname}\nEmail: {trial.email}\nСрок: 10 дней\nПисьмо со ссылкой: {'отправлено' if email_sent else 'не отправлено — проверь Resend'}")
-    session.pop("show_connect_guide",None)
-    if email_sent:
-     flash("Аккаунт создан! Твои первые 10 дней FlankVPN бесплатны. Ссылка также отправлена на email.","success")
-    else:
-     flash("Аккаунт создан, а пробный доступ подготовлен. Ссылка видна в личном кабинете; проверь почту и настройки отправки email.","success")
-   except Exception as e:
-    db.session.rollback(); trial=db.session.get(Order,trial.id); trial.status="error"; trial.error_message=str(e)[:400]; db.session.commit()
-    app.logger.exception("Could not provision free FlankVPN trial")
-    notify_admin_telegram(f"⚠️ Не удалось автоматически выдать пробный период\nНикнейм: {trial.nickname}\nEmail: {trial.email}\nПричина: {trial.error_message}")
-    flash("Аккаунт создан, но автоматическая выдача пробного доступа не сработала. Администратор получил уведомление и сможет повторить выдачу.","error")
+   flash("Аккаунт создан. Для бесплатных 10 дней подтверди Telegram в боте.","success")
    return redirect(url_for("dashboard"))
   db.session.commit(); flash("Неверный код. Проверь письмо и попробуй ещё раз.","error")
  return render_template("verify.html",email=email)
@@ -721,24 +703,11 @@ def create_social_account(email, provider_sub, provider):
  try:
   db.session.flush()
   ensure_referral_code(user)
-  if not reserve_trial(user):
-   db.session.commit(); return user,True
-  trial=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing")
-  db.session.add(trial)
   db.session.commit()
  except Exception:
   db.session.rollback()
   raise
  notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
- try:
-  provision(trial)
-  send_subscription_email(trial)
- except Exception as exc:
-  db.session.rollback()
-  trial=db.session.get(Order,trial.id)
-  if trial:
-   trial.status="error"; trial.error_message=str(exc)[:400]; db.session.commit()
-  app.logger.exception("Could not provision trial for social login")
  return user,True
 
 def finish_social_login(provider, claims):
