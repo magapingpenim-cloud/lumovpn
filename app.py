@@ -2213,8 +2213,37 @@ def telegram_startup_setup():
   if not tasks: return
   if attempt<4: time.sleep(10*(attempt+1))
 
+def telegram_watchdog():
+ import time
+ telegram_startup_setup()
+ token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+ secret=os.getenv("TELEGRAM_WEBHOOK_SECRET","").strip()
+ if not token or not secret: return
+ base=os.getenv("TELEGRAM_WEBHOOK_BASE_URL","https://flankvpn.ru").strip().rstrip("/")
+ if not base.startswith("https://"): return
+ expected=base+"/telegram/webhook/"+secret
+ api="https://api.telegram.org/bot"+token+"/"
+ while True:
+  time.sleep(60)
+  try:
+   response=requests.get(api+"getWebhookInfo",timeout=(3,8))
+   data=response.json()
+   if not response.ok or not data.get("ok"):
+    app.logger.warning("Telegram watchdog API unavailable: HTTP %s",response.status_code)
+    continue
+   info=data.get("result") or {}
+   pending=info.get("pending_update_count",0)
+   app.logger.info("Telegram watchdog pending=%s last_error_date=%s",pending,info.get("last_error_date"))
+   if info.get("url")!=expected:
+    result=requests.post(api+"setWebhook",json={"url":expected,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4},timeout=(3,8))
+    app.logger.warning("Telegram watchdog restored webhook: %s",bool(result.ok and result.json().get("ok")))
+   elif pending:
+    app.logger.warning("Telegram watchdog queue pending=%s last_error_date=%s",pending,info.get("last_error_date"))
+  except Exception as exc:
+   app.logger.warning("Telegram watchdog failed: %s",type(exc).__name__)
+
 if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
  from threading import Thread
- Thread(target=telegram_startup_setup,daemon=True,name="telegram-setup").start()
+ Thread(target=telegram_watchdog,daemon=True,name="telegram-watchdog").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
