@@ -237,6 +237,11 @@ class Order(db.Model):
  id=db.Column(db.Integer,primary_key=True); user_id=db.Column(db.Integer,db.ForeignKey("user.id"),nullable=False); nickname=db.Column(db.String(40),nullable=False); email=db.Column(db.String(160),nullable=False); tariff_key=db.Column(db.String(8),nullable=False); amount=db.Column(db.Integer,nullable=False); payment_method=db.Column(db.String(12),nullable=False); status=db.Column(db.String(24),default="awaiting_payment"); created_at=db.Column(db.DateTime,default=datetime.utcnow); subscription_url=db.Column(db.Text); error_message=db.Column(db.Text); requested_days=db.Column(db.Integer); telegram_id=db.Column(db.String(40),nullable=True,index=True); yookassa_payment_id=db.Column(db.String(100),nullable=True,index=True); promo_code=db.Column(db.String(40),nullable=True); discount_percent=db.Column(db.Integer,nullable=False,default=0); requested_devices=db.Column(db.Integer,nullable=False,default=3); traffic_limit_gb=db.Column(db.Integer,nullable=False,default=0)
  user=db.relationship("User",backref=db.backref("orders",lazy=True))
 
+class RegistrationReminder(db.Model):
+ email=db.Column(db.String(160),primary_key=True)
+ due_at=db.Column(db.DateTime,nullable=False,index=True)
+ sent_at=db.Column(db.DateTime,nullable=True)
+
 class TrialClaim(db.Model):
  identity=db.Column(db.String(200),primary_key=True)
  created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
@@ -616,6 +621,14 @@ def register():
      pending=EmailVerification(email=email,nickname=nickname,password_hash=generate_password_hash(pw),
        code_hash=generate_password_hash(code),expires_at=datetime.utcnow()+timedelta(minutes=10))
      db.session.add(pending)
+    reminder=db.session.get(RegistrationReminder,email)
+    if request.form.get("registration_reminder")=="yes":
+     if not reminder:
+      db.session.add(RegistrationReminder(email=email,due_at=datetime.utcnow()+timedelta(minutes=30)))
+     elif not reminder.sent_at:
+      reminder.due_at=datetime.utcnow()+timedelta(minutes=30)
+    elif reminder and not reminder.sent_at:
+     db.session.delete(reminder)
     db.session.commit()
     session["verify_email"]=email
     flash("Код отправлен на email. Проверь также папку «Спам».","success")
@@ -2245,5 +2258,39 @@ def telegram_watchdog():
 if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
  from threading import Thread
  Thread(target=telegram_watchdog,daemon=True,name="telegram-watchdog").start()
+
+def registration_reminder_worker():
+ import time
+ while True:
+  time.sleep(60)
+  try:
+   with app.app_context():
+    now=datetime.utcnow()
+    key=os.getenv("RESEND_API_KEY","").strip()
+    sender=os.getenv("RESEND_FROM_EMAIL","").strip()
+    if not key or not sender: continue
+    rows=RegistrationReminder.query.filter(RegistrationReminder.sent_at.is_(None),RegistrationReminder.due_at<=now).limit(20).all()
+    for row in rows:
+     email=row.email
+     user=User.query.filter(func.lower(User.email)==email).first()
+     if user and (user.subscription_expires_at or Order.query.filter_by(user_id=user.id).first()):
+      row.sent_at=now; db.session.commit(); continue
+     if row.due_at<now-timedelta(hours=24):
+      row.sent_at=now; db.session.commit(); continue
+     # Claim before sending to avoid duplicate reminders across restarts.
+     changed=RegistrationReminder.query.filter_by(email=email,sent_at=None).update({"sent_at":now})
+     db.session.commit()
+     if not changed: continue
+     url="https://flankvpn.ru/dashboard" if user else "https://flankvpn.ru/register"
+     try:
+      response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"from":sender,"to":[email],"subject":"FlankVPN — продолжи подключение","text":"Ты начал регистрацию во FlankVPN. Продолжить: "+url+". Если это был не ты, проигнорируй письмо. Повторных напоминаний не будет.","html":"<h2>Остался всего один шаг!</h2><p>Продолжи подключение FlankVPN.</p><p><a href='"+url+"'>Продолжить</a></p><p>Если это был не ты, проигнорируй письмо. Повторных напоминаний не будет.</p>"},timeout=(3,10))
+      if not response.ok: app.logger.warning("Registration reminder rejected: HTTP %s",response.status_code)
+     except Exception as exc:
+      app.logger.warning("Registration reminder failed: %s",type(exc).__name__)
+  except Exception as exc:
+   app.logger.warning("Registration reminder worker failed: %s",type(exc).__name__)
+
+from threading import Thread
+Thread(target=registration_reminder_worker,daemon=True,name="registration-reminders").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
