@@ -1082,7 +1082,7 @@ def telegram_webhook(secret):
    previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status!="processing").first()
    pending_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="processing").first()
    if previous_trial:
-    send("🎁 Пробные 10 дней уже были активированы для этого Telegram-аккаунта. Повторно получить пробный период нельзя.\n\nОткрой «🔐 Моя подписка», чтобы посмотреть доступ.",keyboard=True)
+    send("🎁 Пробные 10 дней уже были активированы для этого Telegram-аккаунта. Повторно получить пробный период нельзя.\n\nОткрой «🔐 Моя подписка», чтобы посмотреть доступ.",keyboard=False,inline=[[{"text":"🔐 Моя подписка","callback_data":"my_subscription"}]])
    elif pending_trial:
     send("⏳ Твой пробный период уже создаётся. Подожди немного и открой «🔐 Моя подписка».")
    else:
