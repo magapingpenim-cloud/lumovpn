@@ -945,6 +945,22 @@ def telegram_link_code():
  bot_link=("https://t.me/"+bot_name) if bot_name else "Открой своего Telegram-бота FlankVPN"
  return (f"<h1>Привязка Telegram — FlankVPN</h1><p>Твой одноразовый код: <strong style='font-size:28px'>{code}</strong></p><p>Код действует 10 минут. В Telegram отправь боту команду <code>/link {code}</code>.</p><p>Не пересылай код другим людям.</p><p><a href='{bot_link}'>Открыть Telegram-бота</a></p><p><a href='/dashboard'>Вернуться в кабинет</a></p>",200,{"Content-Type":"text/html; charset=utf-8"})
 
+@app.route("/admin/telegram-health")
+def admin_telegram_health():
+ if not is_admin(): return redirect(url_for("admin_login"))
+ token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+ secret=os.getenv("TELEGRAM_WEBHOOK_SECRET","").strip()
+ if not token or not secret: return {"configured":False},503
+ try:
+  response=requests.get("https://api.telegram.org/bot"+token+"/getWebhookInfo",timeout=(3,8))
+  data=response.json()
+  if not data.get("ok"): return {"telegram_api_ok":False,"http_status":response.status_code},502
+  info=data.get("result") or {}
+  parsed=urllib.parse.urlsplit(info.get("url") or "")
+  return {"telegram_api_ok":True,"webhook_registered":bool(info.get("url")),"webhook_host":parsed.hostname,"webhook_path_matches":parsed.path=="/telegram/webhook/"+secret,"pending_updates":info.get("pending_update_count"),"last_error_date":info.get("last_error_date"),"last_error_message":str(info.get("last_error_message") or "").replace(token,"[redacted]").replace(secret,"[redacted]"),"allowed_updates":info.get("allowed_updates")}
+ except Exception as exc:
+  return {"telegram_api_ok":False,"error_type":type(exc).__name__},502
+
 @app.route("/telegram/webhook/<secret>",methods=["POST"])
 @csrf.exempt
 def telegram_webhook(secret):
