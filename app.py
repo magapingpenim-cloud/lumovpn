@@ -966,29 +966,23 @@ def telegram_webhook(secret):
  callback_data=(callback.get("data") or "").strip()
  if not chat_id or not telegram_id or (not text_in and not callback_data):
   return {"ok":True}
- # Public screens can be returned directly in the webhook response.
- public_reply=None
  def answer_callback(text_out=""):
   callback_id=callback.get("id")
   if not callback_id: return
   try:
    requests.post("https://api.telegram.org/bot"+token+"/answerCallbackQuery",
-    json={"callback_query_id":callback_id,"text":text_out[:180]},timeout=(1.5,2)).raise_for_status()
+    json={"callback_query_id":callback_id,"text":text_out[:180]},timeout=8).raise_for_status()
   except Exception:
    app.logger.exception("Telegram callback acknowledgement failed")
- def send(text_out,keyboard=True,inline=None,html=False,direct=False):
-  nonlocal public_reply
+ def send(text_out,keyboard=True,inline=None,html=False):
   payload={"chat_id":chat_id,"text":text_out,"disable_web_page_preview":True}
   if html: payload["parse_mode"]="HTML"
   if inline is not None:
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
-  if direct:
-   public_reply={"method":"sendMessage",**payload}
-   return
   try:
-   resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=(3,8))
+   resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=8)
    resp.raise_for_status()
    if not resp.json().get("ok"): raise RuntimeError("Telegram sendMessage returned ok=false")
   except Exception:
@@ -997,28 +991,28 @@ def telegram_webhook(secret):
   return [[{"text":"🎁 Попробовать 10 дней","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
- def welcome_menu(direct=False):
-  send("Добро пожаловать в FlankVPN! 🐱\n\n∞ Безлимитный трафик.\n🚀 Высокая скорость и удобное подключение.\n📱 До 3 устройств на одной подписке.\n🔐 Защищённое соединение.\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.",keyboard=False,inline=main_buttons(),direct=direct)
+ def welcome_menu():
+  send("Добро пожаловать в FlankVPN! 🐱\n\n∞ Безлимитный трафик.\n🚀 Высокая скорость и удобное подключение.\n📱 До 3 устройств на одной подписке.\n🔐 Защищённое соединение.\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.",keyboard=False,inline=main_buttons())
  def send_access(order,title):
   from html import escape
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
   send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Happ или INCY.\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=back_buttons(),html=True)
- def show_tariffs(direct=False):
+ def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
    tariff=TARIFFS[key]
    rows.append([{"text":f"{tariff['title']} — {tariff['price']} ₽","callback_data":"tariff:"+key}])
   rows.append([{"text":"← Главное меню","callback_data":"main_menu"}])
-  send("Выбери тариф FlankVPN:",keyboard=False,inline=rows,direct=direct)
- def show_payment_methods(key,direct=False):
+  send("Выбери тариф FlankVPN:",keyboard=False,inline=rows)
+ def show_payment_methods(key):
   tariff=TARIFFS.get(key)
   if not tariff or key not in ("1","3","12"):
    send("Неизвестный тариф. Открой раздел «Тарифы» ещё раз.")
    return
   send(f"Тариф: {tariff['title']}\nСтоимость: {tariff['price']} ₽\n\nОплата проходит через СБП. Нажми кнопку, чтобы перейти к оплате:",keyboard=False,
    inline=[[{"text":"Оплатить","callback_data":f"buy:{key}:sbp"}],
-           [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]],direct=direct)
+           [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]])
  cmd=text_in.split(maxsplit=1)[0].lower() if text_in else ""
  arg=text_in.split(maxsplit=1)[1].strip() if len(text_in.split(maxsplit=1))>1 else ""
  if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
@@ -1031,27 +1025,23 @@ def telegram_webhook(secret):
    app.logger.exception("Could not record bot visitor")
  # Render public menus before database work or payment/provider requests.
  if (cmd=="/start" and not arg.startswith("web_")) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
-  if callback_data:
-   answer_callback()
-   welcome_menu(direct=True)
-   return public_reply
-  welcome_menu(direct=True)
-  record_bot_visit()
-  return public_reply
- if callback_data=="about_vpn":
-  send("🎁 10 дней бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]],direct=True)
-  answer_callback()
-  return public_reply
- if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
-  show_tariffs(direct=True)
+  welcome_menu()
   if callback_data: answer_callback()
-  return public_reply
+  record_bot_visit()
+  return {"ok":True}
+ if callback_data=="about_vpn":
+  send("🎁 10 дней бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  answer_callback()
+  return {"ok":True}
+ if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
+  show_tariffs()
+  if callback_data: answer_callback()
+  return {"ok":True}
  if callback_data.startswith("tariff:"):
   key=callback_data.split(":",1)[1]
-  if key not in ("1","3","12"): return {"ok":True}
-  show_payment_methods(key,direct=True)
+  show_payment_methods(key)
   answer_callback()
-  return public_reply
+  return {"ok":True}
  record_bot_visit()
  def bot_user(create=False):
   email="telegram_"+telegram_id+"@telegram.flankvpn.local"
