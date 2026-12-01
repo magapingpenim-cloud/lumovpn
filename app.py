@@ -961,6 +961,9 @@ def admin_telegram_health():
  except Exception as exc:
   return {"telegram_api_ok":False,"error_type":type(exc).__name__},502
 
+from threading import BoundedSemaphore
+_telegram_visit_slots=BoundedSemaphore(2)
+
 @app.route("/telegram/webhook/<secret>",methods=["POST"])
 @csrf.exempt
 def telegram_webhook(secret):
@@ -1045,11 +1048,25 @@ def telegram_webhook(secret):
   except Exception:
    db.session.rollback()
    app.logger.exception("Could not record bot visitor")
+ # Keep visitor tracking off the public menu response path.
+ def track_public_visit():
+  try:
+   with app.app_context():
+    if not db.session.get(BotVisitor,telegram_id):
+     db.session.add(BotVisitor(telegram_id=telegram_id)); db.session.commit()
+  except Exception:
+   app.logger.warning("Telegram visitor tracking failed")
  # Render public menus before database work or payment/provider requests.
  if (cmd=="/start" and not arg.startswith("web_")) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
   if callback_data: answer_callback()
-  record_bot_visit()
+  else:
+   from threading import Thread
+   if _telegram_visit_slots.acquire(blocking=False):
+    def track_and_release():
+     try: track_public_visit()
+     finally: _telegram_visit_slots.release()
+    Thread(target=track_and_release,daemon=True).start()
   return {"ok":True}
  if callback_data=="about_vpn":
   send("🎁 10 дней бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
