@@ -966,13 +966,6 @@ def telegram_webhook(secret):
  callback_data=(callback.get("data") or "").strip()
  if not chat_id or not telegram_id or (not text_in and not callback_data):
   return {"ok":True}
- if chat.get("type")=="private" and not from_user.get("is_bot"):
-  try:
-   if not db.session.get(BotVisitor,telegram_id):
-    db.session.add(BotVisitor(telegram_id=telegram_id)); db.session.commit()
-  except Exception:
-   db.session.rollback()
-   app.logger.exception("Could not record bot visitor")
  def answer_callback(text_out=""):
   callback_id=callback.get("id")
   if not callback_id: return
@@ -1023,6 +1016,33 @@ def telegram_webhook(secret):
  cmd=text_in.split(maxsplit=1)[0].lower() if text_in else ""
  arg=text_in.split(maxsplit=1)[1].strip() if len(text_in.split(maxsplit=1))>1 else ""
  if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
+ def record_bot_visit():
+  try:
+   if not db.session.get(BotVisitor,telegram_id):
+    db.session.add(BotVisitor(telegram_id=telegram_id)); db.session.commit()
+  except Exception:
+   db.session.rollback()
+   app.logger.exception("Could not record bot visitor")
+ # Render public menus before database work or payment/provider requests.
+ if (cmd=="/start" and not arg.startswith("web_")) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
+  welcome_menu()
+  if callback_data: answer_callback()
+  record_bot_visit()
+  return {"ok":True}
+ if callback_data=="about_vpn":
+  send("🎁 10 дней бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  answer_callback()
+  return {"ok":True}
+ if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
+  show_tariffs()
+  if callback_data: answer_callback()
+  return {"ok":True}
+ if callback_data.startswith("tariff:"):
+  key=callback_data.split(":",1)[1]
+  show_payment_methods(key)
+  answer_callback()
+  return {"ok":True}
+ record_bot_visit()
  def bot_user(create=False):
   email="telegram_"+telegram_id+"@telegram.flankvpn.local"
   user=User.query.filter_by(email=email).first()
@@ -1121,7 +1141,7 @@ def telegram_webhook(secret):
    else:
     key=parts[1]; tariff=TARIFFS[key]
     draft=TelegramCheckoutDraft.query.filter_by(telegram_id=telegram_id).first()
-    if not draft or draft.pending_tariff!=key or draft.awaiting_nickname:
+    if key not in ("1","3","12"):
      send("Сначала выбери тариф ещё раз.")
     else:
      shop_id=os.getenv("YOOKASSA_SHOP_ID","").strip()
