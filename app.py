@@ -971,6 +971,8 @@ def telegram_webhook(secret):
  if not token:
   app.logger.error("Telegram webhook called but TELEGRAM_BOT_TOKEN is missing")
   return {"ok":False},503
+ import time
+ received_at=time.monotonic()
  update=request.get_json(silent=True) or {}
  callback=update.get("callback_query") or {}
  message=update.get("message") or update.get("edited_message") or callback.get("message") or {}
@@ -982,6 +984,8 @@ def telegram_webhook(secret):
  callback_data=(callback.get("data") or "").strip()
  if not chat_id or not telegram_id or (not text_in and not callback_data):
   return {"ok":True}
+ if not callback and message.get("date"):
+  app.logger.warning("Telegram inbound update=%s delivery_age=%.2fs",update.get("update_id"),max(0,time.time()-float(message["date"])))
  def answer_callback(text_out=""):
   callback_id=callback.get("id")
   if not callback_id: return
@@ -997,12 +1001,14 @@ def telegram_webhook(secret):
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
+  started=time.monotonic()
   try:
-   resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=8)
+   resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=(3,8))
    resp.raise_for_status()
    if not resp.json().get("ok"): raise RuntimeError("Telegram sendMessage returned ok=false")
-  except Exception:
-   app.logger.exception("Telegram bot could not reply to chat %s",chat_id)
+   app.logger.warning("Telegram reply update=%s processing=%.2fs api=%.2fs",update.get("update_id"),started-received_at,time.monotonic()-started)
+  except Exception as exc:
+   app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
   return [[{"text":"🎁 Попробовать 10 дней","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
