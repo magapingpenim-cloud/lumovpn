@@ -2157,4 +2157,41 @@ with app.app_context():
   dubai_promo.discount_percent=30
   dubai_promo.active=True
  db.session.commit()
+def telegram_startup_setup():
+ import time
+ token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+ secret=os.getenv("TELEGRAM_WEBHOOK_SECRET","").strip()
+ if not token or not secret:
+  app.logger.warning("Telegram setup skipped: missing configuration")
+  return
+ base=os.getenv("TELEGRAM_WEBHOOK_BASE_URL","https://flankvpn.ru").strip().rstrip("/")
+ if not base.startswith("https://"):
+  app.logger.warning("Telegram setup skipped: HTTPS required")
+  return
+ api="https://api.telegram.org/bot"+token+"/"
+ tasks=[
+  ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4}),
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней бесплатно, безлимитный трафик и до 3 устройств. Подключение через Happ или INCY. Нажми Start, чтобы начать."}),
+  ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней бесплатно. Безлимитный трафик, до 3 устройств."})
+ ]
+ for attempt in range(5):
+  remaining=[]
+  for method,payload in tasks:
+   try:
+    resp=requests.post(api+method,json=payload,timeout=(4,10))
+    if not resp.ok or not resp.json().get("ok"):
+     app.logger.warning("Telegram setup %s failed: HTTP %s",method,resp.status_code)
+     remaining.append((method,payload))
+    else: app.logger.warning("Telegram setup %s successful",method)
+   except Exception as exc:
+    app.logger.warning("Telegram setup %s failed: %s",method,type(exc).__name__)
+    remaining.append((method,payload))
+  tasks=remaining
+  if not tasks: return
+  if attempt<4: time.sleep(10*(attempt+1))
+
+if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
+ from threading import Thread
+ Thread(target=telegram_startup_setup,daemon=True,name="telegram-setup").start()
+
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
