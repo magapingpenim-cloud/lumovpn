@@ -1069,6 +1069,15 @@ def telegram_webhook(secret):
      db.session.add(BotVisitor(telegram_id=telegram_id)); db.session.commit()
   except Exception:
    app.logger.warning("Telegram visitor tracking failed")
+ # Static informational screens never require a database or provider request.
+ if callback_data=="support_info":
+  send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.",keyboard=False,inline=back_buttons())
+  answer_callback()
+  return {"ok":True}
+ if callback_data=="account_auth":
+  send("Доступ привязан к Telegram. Регистрация не нужна.",keyboard=False,inline=back_buttons())
+  answer_callback()
+  return {"ok":True}
  # Render public menus before database work or payment/provider requests.
  if (cmd=="/start" and not arg.startswith("web_")) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
