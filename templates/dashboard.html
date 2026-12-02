@@ -113,7 +113,7 @@
     <div class="panel empty-subscriptions">
       <div class="eyebrow">ПОКА ПУСТО</div>
       <h2>У тебя ещё нет активных подписок</h2>
-      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери тариф на главной странице. После оплаты подписка автоматически появится здесь.</p>{% endif %}
+      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери тариф на главной странице. Если бесплатная подписка не появилась, обратись в поддержку.</p>{% endif %}
       <a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
     </div>
   {% endif %}
