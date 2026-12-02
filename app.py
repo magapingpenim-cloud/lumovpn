@@ -608,6 +608,10 @@ def tariffs(): return render_template("tariffs.html")
 def connection(): return render_template("connection.html")
 @app.route("/support")
 def support(): return render_template("support.html")
+@app.route("/terms")
+def terms():
+ return render_template("terms.html")
+
 @app.route("/register",methods=["GET","POST"])
 @limiter.limit("3 per hour",methods=["POST"])
 def register():
