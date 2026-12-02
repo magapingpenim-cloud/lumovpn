@@ -697,7 +697,7 @@ def verify_email():
    funnel_mark("registered",user_id=user.id)
    notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
    send_welcome_email(user)
-   flash("Аккаунт создан. Для бесплатных 10 дней подтверди Telegram в боте.","success")
+   flash("Аккаунт создан. Пробная подписка активируется автоматически.","success")
    return redirect(url_for("dashboard"))
   db.session.commit(); flash("Неверный код. Проверь письмо и попробуй ещё раз.","error")
  return render_template("verify.html",email=email)
@@ -962,9 +962,33 @@ def referrals():
  rewarded=ReferralReward.query.filter_by(referrer_id=current_user.id,status="applied").count()
  return render_template("referrals.html",referral_url="https://flankvpn.ru/r/"+code,invited=invited,rewarded=rewarded)
 
+def activate_verified_web_trial(user):
+ # Verified website accounts only; preserve permanent trial reservations.
+ if user.email.endswith("@telegram.flankvpn.local") or user.subscription_expires_at or user.h1_client_name:
+  return
+ if Order.query.filter_by(user_id=user.id).first(): return
+ if not reserve_trial(user):
+  db.session.rollback(); return
+ order=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing",requested_days=10)
+ db.session.add(order); db.session.commit()
+ oid=order.id
+ try:
+  provision(order)
+ except Exception as exc:
+  db.session.rollback()
+  failed=db.session.get(Order,oid)
+  if failed and failed.status=="processing":
+   failed.status="error"; failed.error_message=type(exc).__name__; db.session.commit()
+  app.logger.warning("Website trial activation failed order=%s type=%s",oid,type(exc).__name__)
+  return
+ funnel_mark("trial_active",user_id=user.id)
+ try: send_subscription_email(order)
+ except Exception: app.logger.warning("Trial email failed order=%s",oid)
+
 @app.route("/dashboard")
 @login_required
 def dashboard():
+ activate_verified_web_trial(current_user)
  orders=Order.query.filter_by(user_id=current_user.id).order_by(Order.created_at.desc()).all()
  trial_activated=any(o.tariff_key=="trial" and o.status=="active" for o in orders)
  expiry=current_user.subscription_expires_at
