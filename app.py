@@ -78,6 +78,8 @@ from threading import BoundedSemaphore
 _admin_mail_pool=ThreadPoolExecutor(max_workers=2)
 _admin_mail_slots=BoundedSemaphore(32)
 def send_welcome_email(user):
+ if not db.session.get(LifecycleMail,user.id):
+  db.session.add(LifecycleMail(user_id=user.id)); db.session.commit()
  email=str(user.email)
  uid=str(user.id)
  key=os.getenv("RESEND_API_KEY","").strip()
@@ -258,6 +260,13 @@ class RegistrationReminder(db.Model):
  email=db.Column(db.String(160),primary_key=True)
  due_at=db.Column(db.DateTime,nullable=False,index=True)
  sent_at=db.Column(db.DateTime,nullable=True)
+
+class LifecycleMail(db.Model):
+ user_id=db.Column(db.Integer,db.ForeignKey("user.id"),primary_key=True)
+ enrolled_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+ first_sent=db.Column(db.Boolean,default=False,nullable=False)
+ second_sent=db.Column(db.Boolean,default=False,nullable=False)
+ expired_sent=db.Column(db.Boolean,default=False,nullable=False)
 
 class TrialClaim(db.Model):
  identity=db.Column(db.String(200),primary_key=True)
@@ -2361,5 +2370,61 @@ def registration_reminder_worker():
 
 from threading import Thread
 Thread(target=registration_reminder_worker,daemon=True,name="registration-reminders").start()
+
+def lifecycle_mail_worker():
+ import time
+ while True:
+  time.sleep(120)
+  try:
+   with app.app_context():
+    now=datetime.utcnow()
+    key=os.getenv("RESEND_API_KEY","").strip()
+    sender=os.getenv("RESEND_FROM_EMAIL","").strip()
+    if not key or not sender: continue
+    rows=LifecycleMail.query.filter(LifecycleMail.expired_sent.is_(False)).all()
+    for row in rows:
+     try:
+      user=db.session.get(User,row.user_id)
+      if not user or not user.email or user.email.endswith("@telegram.flankvpn.local"): continue
+      linked=TelegramAccount.query.filter_by(user_id=user.id).first()
+      conditions=[Order.user_id==user.id,func.lower(Order.email)==user.email.lower()]
+      if linked: conditions.append(Order.telegram_id==linked.telegram_id)
+      orders=Order.query.filter(or_(*conditions)).all()
+      if any(o.tariff_key!="trial" and o.status=="active" for o in orders):
+       row.first_sent=True; row.second_sent=True; row.expired_sent=True; db.session.commit(); continue
+      if any(o.status in ("processing","awaiting_payment") for o in orders): continue
+      trial=any(o.tariff_key=="trial" for o in orders)
+      claimed=db.session.get(TrialClaim,"email:"+user.email.lower()) or db.session.get(TrialClaim,"user:"+str(user.id))
+      if linked: claimed=claimed or db.session.get(TrialClaim,"telegram:"+str(linked.telegram_id))
+      expiry=user.subscription_expires_at
+      if linked:
+       shadow=User.query.filter_by(email="telegram_"+str(linked.telegram_id)+"@telegram.flankvpn.local").first()
+       if shadow and shadow.subscription_expires_at and (not expiry or shadow.subscription_expires_at>expiry): expiry=shadow.subscription_expires_at
+      stage=None
+      if trial and expiry and expiry<=now-timedelta(days=1):
+       stage="expired_sent"; subject="🐱 Котик ждёт твоего возвращения"; body="Бесплатный период закончился. Продли подписку FlankVPN."; url="https://flankvpn.ru/tariffs"; button="Выбрать тариф"
+       promo=PromoCode.query.filter_by(code="DUBAI",active=True).first()
+       if promo and (not promo.expires_at or promo.expires_at>=now) and not PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first() and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
+        body+=f" Скидка {promo.discount_percent}% по промокоду DUBAI."
+      elif not trial and not claimed and not expiry and not orders:
+       age=now-row.enrolled_at
+       if age>=timedelta(days=1) and not row.second_sent:
+        stage="second_sent"; subject="Твои 10 бесплатных дней ждут тебя"; body="Попробуй FlankVPN бесплатно. Без банковской карты."; url="https://flankvpn.ru/trial"; button="Получить 10 дней бесплатно"
+       elif age>=timedelta(hours=1) and not row.first_sent:
+        stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 10 дней бесплатно."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
+      if not stage: continue
+      response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":f"flankvpn-lifecycle-{user.id}-{stage}"},json={"from":sender,"to":[user.email],"subject":subject,"text":body+" "+url,"html":f"<h2>{subject}</h2><p>{body}</p><p><a href='{url}' style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none'>{button}</a></p>"},timeout=(3,10))
+      response.raise_for_status()
+      setattr(row,stage,True)
+      if stage=="second_sent": row.first_sent=True
+      db.session.commit()
+     except Exception as exc:
+      db.session.rollback()
+      app.logger.warning("Lifecycle email failed: %s",type(exc).__name__)
+  except Exception as exc:
+   app.logger.warning("Lifecycle worker failed: %s",type(exc).__name__)
+
+from threading import Thread
+Thread(target=lifecycle_mail_worker,daemon=True,name="lifecycle-mail").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
