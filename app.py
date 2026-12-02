@@ -963,14 +963,41 @@ def referrals():
  return render_template("referrals.html",referral_url="https://flankvpn.ru/r/"+code,invited=invited,rewarded=rewarded)
 
 def activate_verified_web_trial(user):
- # Verified website accounts only; preserve permanent trial reservations.
- if user.email.endswith("@telegram.flankvpn.local") or user.subscription_expires_at or user.h1_client_name:
+ # Activate the website trial once per verified account. A failed H1 request
+ # must remain retryable; an old failed order must not permanently block access.
+ now=datetime.utcnow()
+ if user.email.endswith("@telegram.flankvpn.local"):
   return
- if Order.query.filter_by(user_id=user.id).first(): return
- if not reserve_trial(user):
-  db.session.rollback(); return
- order=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",amount=0,payment_method="trial",status="processing",requested_days=10)
- db.session.add(order); db.session.commit()
+ if user.subscription_expires_at and user.subscription_expires_at>now:
+  return
+ trial_order=Order.query.filter_by(user_id=user.id,tariff_key="trial").order_by(Order.created_at.desc()).first()
+ if trial_order:
+  if trial_order.status=="active" and trial_order.subscription_url:
+   return
+  if trial_order.status=="processing":
+   return
+  if trial_order.status!="error":
+   return
+  order=trial_order
+  order.status="processing"
+  order.error_message=None
+  db.session.commit()
+ else:
+  paid_order=Order.query.filter(
+   Order.user_id==user.id,
+   Order.tariff_key!="trial",
+   Order.status.in_(("active","processing","awaiting_payment","awaiting_review"))
+  ).first()
+  if paid_order:
+   return
+  if not reserve_trial(user):
+   db.session.rollback()
+   app.logger.info("Website trial already claimed user=%s",user.id)
+   return
+  order=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",
+   amount=0,payment_method="trial",status="processing",requested_days=10)
+  db.session.add(order)
+  db.session.commit()
  oid=order.id
  try:
   provision(order)
@@ -978,12 +1005,16 @@ def activate_verified_web_trial(user):
   db.session.rollback()
   failed=db.session.get(Order,oid)
   if failed and failed.status=="processing":
-   failed.status="error"; failed.error_message=type(exc).__name__; db.session.commit()
+   failed.status="error"
+   failed.error_message=type(exc).__name__
+   db.session.commit()
   app.logger.warning("Website trial activation failed order=%s type=%s",oid,type(exc).__name__)
   return
  funnel_mark("trial_active",user_id=user.id)
- try: send_subscription_email(order)
- except Exception: app.logger.warning("Trial email failed order=%s",oid)
+ try:
+  send_subscription_email(order)
+ except Exception:
+  app.logger.warning("Trial email failed order=%s",oid)
 
 @app.route("/dashboard")
 @login_required
