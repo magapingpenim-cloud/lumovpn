@@ -999,6 +999,7 @@ _telegram_visit_slots=BoundedSemaphore(2)
 @app.route("/telegram/webhook/<secret>",methods=["POST"])
 @csrf.exempt
 def telegram_webhook(secret):
+ if os.getenv("TELEGRAM_MODE","polling")=="polling": return {"ok":True}
  expected=os.getenv("TELEGRAM_WEBHOOK_SECRET","").strip()
  if not expected or not secrets.compare_digest(secret,expected):
   abort(404)
@@ -1006,9 +1007,11 @@ def telegram_webhook(secret):
  if not token:
   app.logger.error("Telegram webhook called but TELEGRAM_BOT_TOKEN is missing")
   return {"ok":False},503
+ return process_telegram_update(request.get_json(silent=True) or {},token)
+
+def process_telegram_update(update,token):
  import time
  received_at=time.monotonic()
- update=request.get_json(silent=True) or {}
  callback=update.get("callback_query") or {}
  message=update.get("message") or update.get("edited_message") or callback.get("message") or {}
  chat=message.get("chat") or {}
@@ -2286,9 +2289,44 @@ def telegram_watchdog():
   except Exception as exc:
    app.logger.warning("Telegram watchdog failed: %s",type(exc).__name__)
 
+def telegram_polling_worker():
+ import time
+ token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+ if not token: return
+ api="https://api.telegram.org/bot"+token+"/"
+ offset=None
+ ready=False
+ while True:
+  try:
+   if not ready:
+    response=requests.post(api+"deleteWebhook",json={"drop_pending_updates":False},timeout=(4,10))
+    if not response.ok or not response.json().get("ok"):
+     time.sleep(5); continue
+    ready=True
+    app.logger.warning("Telegram long polling started")
+   payload={"timeout":20,"allowed_updates":["message","edited_message","callback_query"]}
+   if offset is not None: payload["offset"]=offset
+   response=requests.post(api+"getUpdates",json=payload,timeout=(5,30))
+   if response.status_code==409:
+    ready=False
+    time.sleep(10); continue
+   response.raise_for_status()
+   data=response.json()
+   if not data.get("ok"): time.sleep(3); continue
+   for update in data.get("result",[]):
+    try:
+     with app.app_context():
+      process_telegram_update(update,token)
+    except Exception as exc:
+     app.logger.warning("Telegram update failed: %s",type(exc).__name__)
+    offset=int(update["update_id"])+1
+  except Exception as exc:
+   app.logger.warning("Telegram polling retry: %s",type(exc).__name__)
+   time.sleep(3)
+
 if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
  from threading import Thread
- Thread(target=telegram_watchdog,daemon=True,name="telegram-watchdog").start()
+ Thread(target=telegram_polling_worker if os.getenv("TELEGRAM_MODE","polling")=="polling" else telegram_watchdog,daemon=True,name="telegram-worker").start()
 
 def registration_reminder_worker():
  import time
