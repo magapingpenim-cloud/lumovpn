@@ -18,7 +18,7 @@
     </form>
     {% if mode == 'login' %}<p class="tiny muted"><a href="{{ url_for('forgot_password') }}">Забыли пароль?</a></p>{% endif %}
     <p class="tiny muted auth-switch">{% if mode == 'register' %}Уже есть аккаунт? <a href="{{ url_for('login') }}">Войти</a>{% else %}Нет аккаунта? <a href="{{ url_for('register') }}">Зарегистрироваться</a>{% endif %}</p>
-    <p class="auth-footnote">Продолжая, ты используешь защищённую авторизацию выбранного сервиса.</p>
+    <p class="auth-footnote">Продолжая регистрацию или вход, ты принимаешь <a href="{{ url_for('terms') }}" style="color:#5950e5;text-decoration:underline">пользовательское соглашение</a>.</p>
   </div>
 </section>
 {% endblock %}
