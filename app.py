@@ -2054,7 +2054,10 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
  token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
  if not token or not chat_id: return False
  date_msk=(expiry+timedelta(hours=3)).strftime("%d.%m.%Y, %H:%M")
- if days_left>0:
+ if days_left==-3:
+  hours=max(1,int(((expiry-datetime.utcnow()).total_seconds()+3599)//3600))
+  message=f"🐱 <b>Котик волнуется: осталось {hours} ч.!</b>\n\nТвой доступ к FlankVPN закончится в {date_msk} (МСК).\n\nПродли подписку, чтобы оставаться на связи без перерывов."
+ elif days_left>0:
   message=f"🐱 <b>Котик начинает переживать…</b>\n\nТвоя подписка FlankVPN заканчивается {date_msk} (МСК).\n\nНе оставайся без свободного интернета!"
  else:
   message=f"🐱 <b>Котик ждёт твоего возвращения!</b>\n\nПодписка FlankVPN закончилась {date_msk} (МСК).\n\nПродли её, чтобы снова подключиться."
@@ -2401,6 +2404,37 @@ def telegram_polling_worker():
 if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
  from threading import Thread
  Thread(target=telegram_polling_worker if os.getenv("TELEGRAM_MODE","polling")=="polling" else telegram_watchdog,daemon=True,name="telegram-worker").start()
+
+def telegram_three_hour_worker():
+ import time
+ while True:
+  try:
+   with app.app_context():
+    now=datetime.utcnow()
+    users=User.query.filter(User.subscription_expires_at>now,User.subscription_expires_at<=now+timedelta(hours=3)).all()
+    for user in users:
+     try:
+      expiry=user.subscription_expires_at
+      linked=TelegramAccount.query.filter_by(user_id=user.id).first()
+      chat_id=linked.telegram_id if linked else None
+      if not chat_id:
+       order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.telegram_id.isnot(None)).order_by(Order.created_at.desc()).first()
+       chat_id=order.telegram_id if order else None
+      if not chat_id: continue
+      key=expiry.date().isoformat()
+      if SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=-3,channel="telegram").first(): continue
+      if send_subscription_notice_telegram(chat_id,user,expiry,-3):
+       db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=-3,channel="telegram"))
+       db.session.commit()
+     except Exception as exc:
+      db.session.rollback()
+      app.logger.warning("Three-hour Telegram notice failed: %s",type(exc).__name__)
+  except Exception as exc:
+   app.logger.warning("Three-hour reminder worker failed: %s",type(exc).__name__)
+  time.sleep(60)
+
+from threading import Thread
+Thread(target=telegram_three_hour_worker,daemon=True,name="telegram-three-hour-reminders").start()
 
 def registration_reminder_worker():
  import time
