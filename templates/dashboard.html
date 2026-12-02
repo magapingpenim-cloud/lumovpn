@@ -9,9 +9,7 @@
   </div>
 </section>
 <div class="account-quickline"><span class="account-dot"></span><span>Аккаунт активен</span><span class="account-email">{{ current_user.email }}</span></div>
-{% if not current_user.subscription_expires_at %}
-<a class="referral-dashboard-banner" href="https://t.me/flankvpn_bot?start=trial">🎁 Получить 10 дней бесплатно через Telegram</a>
-{% endif %}
+
 {% if trial_activated %}
 <a class="referral-dashboard-banner" href="{{ url_for('referrals') }}"><span class="referral-banner-icon">🎁</span><span><strong>Приглашай друзей — получай 30 дней бесплатно</strong><small>Твоя личная реферальная ссылка и бонусы</small></span><span class="referral-banner-arrow">↗</span></a>
 {% endif %}
@@ -92,7 +90,6 @@
         <a class="ready-qr-link" href="{{ url_for('qr',oid=o.id) }}" target="_blank" rel="noopener"><img class="ready-qr" src="{{ url_for('qr',oid=o.id) }}" alt="QR-код подписки"><span>Открыть QR-код</span></a>
         <div class="ready-actions">
           <button type="button" class="btn primary full copy-subscription" data-copy-subscription="{{ o.subscription_url }}">Скопировать ссылку</button>
-          <a class="btn secondary full" href="{{ url_for('subscription_page',oid=o.id) }}">Открыть подключение</a>
         </div>
       </div>
     </article>
@@ -116,7 +113,7 @@
     <div class="panel empty-subscriptions">
       <div class="eyebrow">ПОКА ПУСТО</div>
       <h2>У тебя ещё нет активных подписок</h2>
-      <p class="muted">Выбери тариф на главной странице. После оплаты подписка автоматически появится здесь.</p>
+      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери тариф на главной странице. После оплаты подписка автоматически появится здесь.</p>{% endif %}
       <a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
     </div>
   {% endif %}
