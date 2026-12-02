@@ -2410,7 +2410,7 @@ def lifecycle_mail_worker():
        age=now-row.enrolled_at
        if age>=timedelta(days=1) and not row.second_sent:
         stage="second_sent"; subject="Твои 10 бесплатных дней ждут тебя"; body="Попробуй FlankVPN бесплатно. Без банковской карты."; url="https://flankvpn.ru/trial"; button="Получить 10 дней бесплатно"
-       elif age>=timedelta(hours=1) and not row.first_sent:
+       elif age>=timedelta(minutes=5) and not row.first_sent:
         stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 10 дней бесплатно."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
       if not stage: continue
       response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":f"flankvpn-lifecycle-{user.id}-{stage}"},json={"from":sender,"to":[user.email],"subject":subject,"text":body+" "+url,"html":f"<h2>{subject}</h2><p>{body}</p><p><a href='{url}' style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none'>{button}</a></p>"},timeout=(3,10))
