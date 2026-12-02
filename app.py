@@ -77,6 +77,23 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore
 _admin_mail_pool=ThreadPoolExecutor(max_workers=2)
 _admin_mail_slots=BoundedSemaphore(32)
+def send_welcome_email(user):
+ email=str(user.email)
+ uid=str(user.id)
+ key=os.getenv("RESEND_API_KEY","").strip()
+ sender=os.getenv("RESEND_FROM_EMAIL","").strip()
+ if not key or not sender or email.endswith("@telegram.flankvpn.local"): return
+ if not _admin_mail_slots.acquire(blocking=False): return
+ def deliver():
+  try:
+   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней бесплатно: https://flankvpn.ru/trial. Установи Happ или INCY, получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней бесплатно, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней бесплатно</a></p><p>Установи Happ или INCY, получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
+   response.raise_for_status()
+  except Exception as exc:
+   app.logger.warning("Welcome email failed: %s",type(exc).__name__)
+  finally: _admin_mail_slots.release()
+ try: _admin_mail_pool.submit(deliver)
+ except Exception: _admin_mail_slots.release()
+
 def notify_admin_email(event, detail, key):
  api_key=os.getenv("RESEND_API_KEY","").strip()
  sender=os.getenv("RESEND_FROM_EMAIL","").strip()
@@ -670,6 +687,7 @@ def verify_email():
    db.session.delete(pending); db.session.commit(); session.pop("verify_email",None); session.pop("referral_referrer_id",None); login_user(user)
    funnel_mark("registered",user_id=user.id)
    notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
+   send_welcome_email(user)
    flash("Аккаунт создан. Для бесплатных 10 дней подтверди Telegram в боте.","success")
    return redirect(url_for("dashboard"))
   db.session.commit(); flash("Неверный код. Проверь письмо и попробуй ещё раз.","error")
@@ -726,6 +744,7 @@ def create_social_account(email, provider_sub, provider):
   db.session.rollback()
   raise
  notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
+ send_welcome_email(user)
  return user,True
 
 def finish_social_login(provider, claims):
