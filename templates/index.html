@@ -7,7 +7,7 @@
     <h1>Интернет<br><span>без ограничений</span></h1>
     <p class="home-lead">Попробуйте FlankVPN бесплатно на 10 дней. Без оплаты и банковской карты. Подключайте до 3 устройств и пользуйтесь безлимитным трафиком.</p>
     <div class="home-actions">
-      <a class="home-primary" href="{{ url_for('trial_intro') }}">10 дней бесплатно</a>
+      <a class="home-primary" href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('trial_intro') }}">{{ 'Моя подписка' if current_user.is_authenticated else '10 дней бесплатно' }}</a>
       <a class="home-secondary" href="https://t.me/flankvpn_bot">Telegram бот</a>
       <a class="home-secondary" href="{{ url_for('tariffs') }}">Тарифы</a>
     </div>
