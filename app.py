@@ -2061,11 +2061,11 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
   message=f"🐱 <b>Котик начинает переживать…</b>\n\nТвоя подписка FlankVPN заканчивается {date_msk} (МСК).\n\nНе оставайся без свободного интернета!"
  else:
   message=f"🐱 <b>Котик ждёт твоего возвращения!</b>\n\nПодписка FlankVPN закончилась {date_msk} (МСК).\n\nПродли её, чтобы снова подключиться."
- promo=PromoCode.query.filter_by(code="DUBAI",active=True).first()
+ promo=PromoCode.query.filter_by(code="KOTIK",active=True).first()
  if promo and (not promo.expires_at or promo.expires_at>=datetime.utcnow()):
   used=PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first()
   if not used and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
-   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> при оплате на сайте. Промокод: <code>DUBAI</code>"
+   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> при оплате на сайте. Промокод: <code>KOTIK</code>"
  try:
   response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",
    json={"chat_id":str(chat_id),"text":message,
@@ -2298,11 +2298,14 @@ with app.app_context():
   db.session.add(PromoCode(code="BANYA",discount_percent=30,active=True))
   db.session.commit()
  dubai_promo=PromoCode.query.filter_by(code="DUBAI").first()
- if not dubai_promo:
-  db.session.add(PromoCode(code="DUBAI",discount_percent=30,active=True))
+ if dubai_promo:
+  dubai_promo.active=False
+ kotik_promo=PromoCode.query.filter_by(code="KOTIK").first()
+ if not kotik_promo:
+  db.session.add(PromoCode(code="KOTIK",discount_percent=20,active=True))
  else:
-  dubai_promo.discount_percent=30
-  dubai_promo.active=True
+  kotik_promo.discount_percent=20
+  kotik_promo.active=True
  db.session.commit()
 def telegram_startup_setup():
  import time
@@ -2502,9 +2505,9 @@ def lifecycle_mail_worker():
       stage=None
       if trial and expiry and expiry<=now-timedelta(days=1):
        stage="expired_sent"; subject="🐱 Котик ждёт твоего возвращения"; body="Бесплатный период закончился. Продли подписку FlankVPN."; url="https://flankvpn.ru/tariffs"; button="Выбрать тариф"
-       promo=PromoCode.query.filter_by(code="DUBAI",active=True).first()
+       promo=PromoCode.query.filter_by(code="KOTIK",active=True).first()
        if promo and (not promo.expires_at or promo.expires_at>=now) and not PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first() and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
-        body+=f" Скидка {promo.discount_percent}% по промокоду DUBAI."
+        body+=f" Скидка {promo.discount_percent}% по промокоду KOTIK."
       elif not trial and not claimed and not expiry and not orders:
        age=now-row.enrolled_at
        if age>=timedelta(days=1) and not row.second_sent:
