@@ -591,6 +591,8 @@ def handle_csrf_error(error):
 
 @app.route("/trial")
 def trial_intro():
+ if current_user.is_authenticated:
+  return redirect(url_for("dashboard"))
  final_step=request.args.get("step")=="2"
  return render_template("trial_intro.html",final_step=final_step)
 
