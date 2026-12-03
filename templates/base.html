@@ -159,11 +159,9 @@ html[data-flank-theme=dark] body .site-shell .mobile-menu summary span{backgroun
 html[data-flank-theme=dark] body .site-shell .landing-plan.is-current{background:#353064!important}
 @media(max-width:420px){html body .site-shell > header.site-nav.site-nav{gap:5px!important;padding:10px!important}html body .site-shell .brand-wordmark{font-size:20px!important}}
 </style>
-<script>
-(()=>{try{const t=localStorage.getItem('flank-theme')||'light';document.documentElement.dataset.flankTheme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch(e){}})();
-</script><style>
+<script>document.documentElement.dataset.flankTheme='light';</script><style>
 body.home-layout{margin:0;font-family:Arial,sans-serif}
-html[data-flank-theme] body.home-layout .site-shell{background:var(--bg)!important}
+html[data-flank-theme] body.home-layout .site-shell{background:var(--flank-ui-bg)!important}
 html[data-flank-theme] body.home-layout .site-shell > header.site-nav.site-nav{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:sticky!important;top:10px!important;padding:10px 12px!important;min-height:56px!important;z-index:100}
 body.home-layout .brand{order:0;text-decoration:none!important;white-space:nowrap;font-size:20px;font-weight:750}
 body.home-layout .nav-actions{order:1}
@@ -174,12 +172,12 @@ body.home-layout .mobile-menu summary span{display:block;border-radius:2px}
 body.home-layout .mobile-menu-panel{position:absolute;top:50px;right:0;padding:12px;border-radius:16px;display:grid;gap:12px;box-shadow:0 10px 30px #0002}
 body.home-layout .mobile-menu:not([open]) .mobile-menu-panel{display:none}
 body.home-layout .nav-login{padding:10px 12px;border-radius:12px;text-decoration:none;font-size:13px}
-html[data-flank-theme] body.home-layout .flank-landing .landing-copy{background:var(--surface)!important;color:var(--fg)!important}
+html[data-flank-theme] body.home-layout .flank-landing .landing-copy{background:var(--flank-ui-surface)!important;color:var(--flank-ui-fg)!important}
 html[data-flank-theme] body.home-layout .flank-landing .landing-stats{background:#17171b!important;color:white!important}
 html[data-flank-theme] body.home-layout .flank-landing .landing-stats strong{color:white!important;-webkit-text-fill-color:white!important}
 html[data-flank-theme] body.home-layout .flank-landing .landing-stats span{color:#c4c4cc!important}
-html[data-flank-theme] body.home-layout .flank-landing .landing-primary{background:var(--fg)!important;color:var(--surface)!important;-webkit-text-fill-color:var(--surface)!important}
-html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:var(--fg)!important;-webkit-text-fill-color:var(--fg)!important}
+html[data-flank-theme] body.home-layout .flank-landing .landing-primary{background:var(--flank-ui-fg)!important;color:var(--flank-ui-surface)!important;-webkit-text-fill-color:var(--flank-ui-surface)!important}
+html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:var(--flank-ui-fg)!important;-webkit-text-fill-color:var(--flank-ui-fg)!important}
 </style></head>
 <body class="{{ 'home-layout' if request.endpoint == 'index' else ('business-layout' if request.endpoint == 'business' else 'inner-layout') }}">
   <div class="site-shell">
@@ -187,7 +185,7 @@ html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:
       <details class="mobile-menu">
         <summary aria-label="Открыть меню"><span></span><span></span></summary>
         <div class="mobile-menu-panel">
-          <a href="{{ url_for('index') }}">Главная</a>
+          {% if not current_user.is_authenticated %}<a href="{{ url_for('index') }}">Главная</a>{% endif %}
           <a href="{{ url_for('tariffs') }}">Тарифы</a>
           <a href="{{ url_for('business') }}">Для бизнеса</a>
           <a href="{{ url_for('connection') }}">Подключение</a>
@@ -203,17 +201,17 @@ html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:
           {% endif %}
         </div>
       </details>
-      <a class="brand" href="{{ url_for('index') }}" aria-label="FlankVPN — главная">
+      <a class="brand" href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('index') }}" aria-label="FlankVPN">
         <span class="brand-wordmark">FlankVPN</span>
       </a>
       <nav class="desktop-nav" aria-label="Основная навигация">
-        <a class="{{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">Главная</a>
+        {% if not current_user.is_authenticated %}<a class="{{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">Главная</a>{% endif %}
         <a class="{{ 'active' if request.endpoint == 'tariffs' else '' }}" href="{{ url_for('tariffs') }}">Тарифы</a>
         <a class="{{ 'active' if request.endpoint in ['business','admin_business'] else '' }}" href="{{ url_for('business') }}">Для бизнеса</a>
         <a class="{{ 'active' if request.endpoint == 'connection' else '' }}" href="{{ url_for('connection') }}">Подключение</a>
         <a class="{{ 'active' if request.endpoint in ['support','my_support'] else '' }}" href="{{ url_for('support') }}">Поддержка</a>
       </nav>
-      <div class="nav-actions"><button type="button" id="flank-lang" aria-label="Language">RU</button><button type="button" id="flank-theme" aria-label="Тема">☀</button>
+      <div class="nav-actions"><button type="button" id="flank-lang" aria-label="Language">RU</button>
         {% if current_user.is_authenticated %}
           <form class="portal-logout" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Выйти</button></form>
         {% else %}
@@ -282,35 +280,46 @@ html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:
     })();
   </script>
 <script>
-(()=>{const root=document.documentElement,media=matchMedia('(prefers-color-scheme: dark)'),theme=document.getElementById('flank-theme'),lang=document.getElementById('flank-lang');let mode=localStorage.getItem('flank-theme')||'light',language=localStorage.getItem('flank-lang')||'ru';function apply(){root.dataset.flankTheme=mode==='auto'?(media.matches?'dark':'light'):mode;theme.textContent=({light:'☀',dark:'☾',auto:'Auto'})[mode];theme.title=({light:'Светлая',dark:'Тёмная',auto:'Автоматическая'})[mode];document.querySelector('meta[name=theme-color]').content=root.dataset.flankTheme==='dark'?'#101012':'#f0f0f3'}theme.onclick=()=>{mode=({auto:'light',light:'dark',dark:'auto'})[mode];localStorage.setItem('flank-theme',mode);apply()};media.addEventListener('change',apply);apply();
-const dict={'Главная':'Home','Тарифы':'Plans','Для бизнеса':'Business','Подключение':'Connection','Поддержка':'Support','Моя подписка':'My subscription','Настройки':'Settings','Мои обращения':'My tickets','Выйти':'Log out','Войти':'Sign in','Регистрация':'Sign up','Вход':'Sign in','Вход в кабинет':'Sign in to your account','Почта или Telegram':'Email or Telegram','Telegram бот':'Telegram bot','или по почте':'or by email','Пароль':'Password','Повтори пароль':'Repeat password','Имя пользователя':'Username','Создать аккаунт':'Create account','Забыли пароль?':'Forgot password?','10 дней бесплатно':'10 days free','Интернет без ограничений.':'Internet without limits.','Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через Happ или INCY.':'Access your favorite services with FlankVPN. Unlimited traffic, up to 3 devices and easy setup with Happ or INCY.','Начать бесплатно →':'Start free →','дней бесплатно':'days free','устройства':'devices','безлимитный трафик':'unlimited traffic','от / месяц':'from / month','Выберите свой план.':'Choose your plan.','1 месяц':'1 month','3 месяца':'3 months','12 месяцев':'12 months','Безлимитный трафик · До 3 устройств':'Unlimited traffic · Up to 3 devices','Выбрать тариф':'Choose plan','Для регистрации по email мы отправим код подтверждения.':'We will email you a verification code.'};const originals=new WeakMap();function translate(){root.lang=language;lang.textContent=language.toUpperCase();const walker=document.createTreeWalker(document.querySelector('.site-shell'),NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.parentElement.closest('script,style,textarea,#flank-lang,#flank-theme'))continue;const current=n.nodeValue.trim();if(dict[current])originals.set(n,current);const original=originals.get(n);if(original)n.nodeValue=n.nodeValue.replace(current,language==='en'?dict[original]:original)}}lang.onclick=()=>{language=language==='ru'?'en':'ru';localStorage.setItem('flank-lang',language);translate()};translate();document.querySelectorAll('.auth-tabs button').forEach(b=>b.addEventListener('click',()=>translate()));})();
+(()=>{const root=document.documentElement,lang=document.getElementById('flank-lang');let language=localStorage.getItem('flank-lang')||'ru';const dict={'Главная':'Home','Тарифы':'Plans','Для бизнеса':'Business','Подключение':'Connection','Поддержка':'Support','Моя подписка':'My subscription','Настройки':'Settings','Мои обращения':'My tickets','Выйти':'Log out','Войти':'Sign in','Регистрация':'Sign up','Вход':'Sign in','Вход в кабинет':'Sign in to your account','Почта или Telegram':'Email or Telegram','Telegram бот':'Telegram bot','или по почте':'or by email','Пароль':'Password','Повтори пароль':'Repeat password','Имя пользователя':'Username','Создать аккаунт':'Create account','Забыли пароль?':'Forgot password?','10 дней бесплатно':'10 days free','Интернет без ограничений.':'Internet without limits.','Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через Happ или INCY.':'Access your favorite services with FlankVPN. Unlimited traffic, up to 3 devices and easy setup with Happ or INCY.','Начать бесплатно →':'Start free →','дней бесплатно':'days free','устройства':'devices','безлимитный трафик':'unlimited traffic','от / месяц':'from / month','Выберите свой план.':'Choose your plan.','1 месяц':'1 month','3 месяца':'3 months','12 месяцев':'12 months','Безлимитный трафик · До 3 устройств':'Unlimited traffic · Up to 3 devices','Выбрать тариф':'Choose plan','Для регистрации по email мы отправим код подтверждения.':'We will email you a verification code.'};const originals=new WeakMap();function translate(){root.lang=language;lang.textContent=language.toUpperCase();const walker=document.createTreeWalker(document.querySelector('.site-shell'),NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.parentElement.closest('script,style,textarea,#flank-lang,#flank-theme'))continue;const current=n.nodeValue.trim();if(dict[current])originals.set(n,current);const original=originals.get(n);if(original)n.nodeValue=n.nodeValue.replace(current,language==='en'?dict[original]:original)}}lang.onclick=()=>{language=language==='ru'?'en':'ru';localStorage.setItem('flank-lang',language);translate()};translate();document.querySelectorAll('.auth-tabs button').forEach(b=>b.addEventListener('click',()=>translate()));})();
 </script><style>
-html{--bg:#f4f4f5;--surface:#fff;--fg:#151517;--muted:#62636b;--line:#dedee2;--soft:#eeeef1;--accent:#5147d9;--onaccent:#fff;--shadow:0 3px 16px #17171b08}
-html[data-flank-theme=dark]{--bg:#101012;--surface:#19191c;--fg:#f4f4f5;--muted:#a9a9b3;--line:#35353b;--soft:#252529;--accent:#aaa2ff;--onaccent:#fff;--shadow:0 3px 16px #0003}
-html,html body,html body.home-layout{height:auto!important;min-height:100%!important;max-height:none!important;overflow-y:auto!important;overflow-x:clip!important;position:static!important;background:var(--bg)!important;color:var(--fg)!important}
-html[data-flank-theme] body .site-shell,html[data-flank-theme] body.home-layout .site-shell{height:auto!important;max-height:none!important;min-height:100dvh!important;overflow:visible!important;background:var(--bg)!important;color:var(--fg)!important}
+html{--flank-ui-bg:#f4f4f5;--flank-ui-surface:#fff;--flank-ui-fg:#151517;--flank-ui-muted:#62636b;--flank-ui-line:#dedee2;--flank-ui-soft:#eeeef1;--flank-ui-accent:#5147d9;--flank-ui-onaccent:#fff;--flank-ui-shadow:0 3px 16px #17171b08}
+html[data-flank-theme=dark]{--flank-ui-bg:#101012;--flank-ui-surface:#19191c;--flank-ui-fg:#f4f4f5;--flank-ui-muted:#a9a9b3;--flank-ui-line:#35353b;--flank-ui-soft:#252529;--flank-ui-accent:#aaa2ff;--flank-ui-onaccent:#fff;--flank-ui-shadow:0 3px 16px #0003}
+html,html body,html body.home-layout{height:auto!important;min-height:100%!important;max-height:none!important;overflow-y:auto!important;overflow-x:clip!important;position:static!important;background:var(--flank-ui-bg)!important;color:var(--flank-ui-fg)!important}
+html[data-flank-theme] body .site-shell,html[data-flank-theme] body.home-layout .site-shell{height:auto!important;max-height:none!important;min-height:100dvh!important;overflow:visible!important;background:var(--flank-ui-bg)!important;color:var(--flank-ui-fg)!important}
 html body.home-layout .site-shell:before{display:none!important}
 html body.home-layout .site-shell > main.home-main{height:auto!important;max-height:none!important;overflow:visible!important;position:relative!important;flex:none!important;padding-bottom:48px!important}
-html[data-flank-theme] body .site-shell > header.site-nav.site-nav,html[data-flank-theme] body.home-layout .site-shell > header.site-nav.site-nav{background:var(--surface)!important;color:var(--fg)!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:var(--shadow)!important;width:calc(100% - 24px)!important;margin:12px auto!important;box-sizing:border-box!important;max-width:1100px!important;top:10px!important}
-html[data-flank-theme] body .site-shell :is(.auth-modern .auth-card,.pricing-card,.ready-card,.card,.order,.dashboard-help,.support-intro,.support-form,.download-card,.business-form,.business-order,.payment-flow-card,.trial-banner,.mobile-menu-panel,.portal-bottom,.flank-landing,.landing-plan){background:var(--surface)!important;background-image:none!important;color:var(--fg)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
-html[data-flank-theme] body .site-shell :is(h1,h2,h3,h4,label,strong,.brand-wordmark,.plan-price){color:var(--fg)!important;-webkit-text-fill-color:currentColor!important}
-html[data-flank-theme] body .site-shell :is(p,small,.muted,.auth-lead,.plan-monthly,.plan-features li,.portal-separator){color:var(--muted)!important;-webkit-text-fill-color:currentColor!important}
-html[data-flank-theme] body .site-shell :is(a,.portal-bottom a){color:var(--accent)!important;-webkit-text-fill-color:currentColor!important}
-html[data-flank-theme] body .site-shell :is(input:not([type=checkbox]):not([type=radio]),textarea,select,.auth-modern .auth-card .auth-form input,.auth-modern .auth-card .auth-telegram,.portal-logout button,.landing-secondary,#flank-lang,#flank-theme){background:var(--surface)!important;color:var(--fg)!important;-webkit-text-fill-color:currentColor!important;border:1px solid var(--line)!important}
-html[data-flank-theme] body .site-shell :is(input,textarea)::placeholder{color:var(--muted)!important;opacity:1}
-html[data-flank-theme] body .site-shell .auth-tabs{border-color:var(--line)!important;background:var(--surface)!important}
-html[data-flank-theme] body .site-shell .auth-tabs :is(a,button){color:var(--muted)!important;background:transparent!important}
-html[data-flank-theme] body .site-shell .auth-tabs :is(a,button).active{background:var(--soft)!important;color:var(--accent)!important}
+html[data-flank-theme] body .site-shell > header.site-nav.site-nav,html[data-flank-theme] body.home-layout .site-shell > header.site-nav.site-nav{background:var(--flank-ui-surface)!important;color:var(--flank-ui-fg)!important;border:1px solid var(--flank-ui-line)!important;border-radius:16px!important;box-shadow:var(--flank-ui-shadow)!important;width:calc(100% - 24px)!important;margin:12px auto!important;box-sizing:border-box!important;max-width:1100px!important;top:10px!important}
+html[data-flank-theme] body .site-shell :is(.auth-modern .auth-card,.pricing-card,.ready-card,.card,.order,.dashboard-help,.support-intro,.support-form,.download-card,.business-form,.business-order,.payment-flow-card,.trial-banner,.mobile-menu-panel,.portal-bottom,.flank-landing,.landing-plan){background:var(--flank-ui-surface)!important;background-image:none!important;color:var(--flank-ui-fg)!important;border:1px solid var(--flank-ui-line)!important;box-shadow:var(--flank-ui-shadow)!important}
+html[data-flank-theme] body .site-shell :is(h1,h2,h3,h4,label,strong,.brand-wordmark,.plan-price){color:var(--flank-ui-fg)!important;-webkit-text-fill-color:currentColor!important}
+html[data-flank-theme] body .site-shell :is(p,small,.muted,.auth-lead,.plan-monthly,.plan-features li,.portal-separator){color:var(--flank-ui-muted)!important;-webkit-text-fill-color:currentColor!important}
+html[data-flank-theme] body .site-shell :is(a,.portal-bottom a){color:var(--flank-ui-accent)!important;-webkit-text-fill-color:currentColor!important}
+html[data-flank-theme] body .site-shell :is(input:not([type=checkbox]):not([type=radio]),textarea,select,.auth-modern .auth-card .auth-form input,.auth-modern .auth-card .auth-telegram,.portal-logout button,.landing-secondary,#flank-lang,#flank-theme){background:var(--flank-ui-surface)!important;color:var(--flank-ui-fg)!important;-webkit-text-fill-color:currentColor!important;border:1px solid var(--flank-ui-line)!important}
+html[data-flank-theme] body .site-shell :is(input,textarea)::placeholder{color:var(--flank-ui-muted)!important;opacity:1}
+html[data-flank-theme] body .site-shell .auth-tabs{border-color:var(--flank-ui-line)!important;background:var(--flank-ui-surface)!important}
+html[data-flank-theme] body .site-shell .auth-tabs :is(a,button){color:var(--flank-ui-muted)!important;background:transparent!important}
+html[data-flank-theme] body .site-shell .auth-tabs :is(a,button).active{background:var(--flank-ui-soft)!important;color:var(--flank-ui-accent)!important}
 html[data-flank-theme] body .site-shell :is(.btn.primary:not(.auth-telegram),.plan-select,.nav-login:not(.nav-account)){background:#5950e5!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#5950e5!important}
-html[data-flank-theme] body .site-shell .landing-primary{background:var(--fg)!important;color:var(--surface)!important;-webkit-text-fill-color:var(--surface)!important}
-html[data-flank-theme] body .site-shell .landing-tag{background:var(--soft)!important;border-color:var(--line)!important;color:var(--muted)!important}
-html[data-flank-theme] body .site-shell .landing-stats{background:var(--soft)!important;color:var(--fg)!important}
-html[data-flank-theme] body .site-shell .landing-stats div{border-color:var(--line)!important}
-html[data-flank-theme] body .site-shell .landing-stats span{color:var(--muted)!important}
-html[data-flank-theme] body .site-shell .landing-plan.is-current{background:var(--soft)!important;border-color:var(--accent)!important}
-html[data-flank-theme] body .site-shell .landing-plan a{color:var(--accent)!important}
+html[data-flank-theme] body .site-shell .landing-primary{background:var(--flank-ui-fg)!important;color:var(--flank-ui-surface)!important;-webkit-text-fill-color:var(--flank-ui-surface)!important}
+html[data-flank-theme] body .site-shell .landing-tag{background:var(--flank-ui-soft)!important;border-color:var(--flank-ui-line)!important;color:var(--flank-ui-muted)!important}
+html[data-flank-theme] body .site-shell .landing-stats{background:var(--flank-ui-soft)!important;color:var(--flank-ui-fg)!important}
+html[data-flank-theme] body .site-shell .landing-stats div{border-color:var(--flank-ui-line)!important}
+html[data-flank-theme] body .site-shell .landing-stats span{color:var(--flank-ui-muted)!important}
+html[data-flank-theme] body .site-shell .landing-plan.is-current{background:var(--flank-ui-soft)!important;border-color:var(--flank-ui-accent)!important}
+html[data-flank-theme] body .site-shell .landing-plan a{color:var(--flank-ui-accent)!important}
 html[data-flank-theme] body .site-shell .auth-card:before,html[data-flank-theme] body .site-shell .auth-card:after{display:none!important}
-html[data-flank-theme] body .site-shell .mobile-menu summary span{background:var(--fg)!important}
-html[data-flank-theme] body .site-shell .portal-bottom a.active{color:var(--accent)!important}
+html[data-flank-theme] body .site-shell .mobile-menu summary span{background:var(--flank-ui-fg)!important}
+html[data-flank-theme] body .site-shell .portal-bottom a.active{color:var(--flank-ui-accent)!important}
+ 
+html[data-flank-theme="light"]{color-scheme:light}
+html[data-flank-theme="light"] body .site-shell > header.site-nav.site-nav{background:#fff!important;overflow:visible!important;position:sticky!important;isolation:isolate;z-index:1000}
+html body .site-shell > header.site-nav.site-nav > .desktop-nav{display:none!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu{position:static!important;order:3!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu > summary{background:#f4f4f5!important;border:1px solid #dedee2!important;gap:6px!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu > .mobile-menu-panel{position:absolute!important;inset:auto 0 auto auto!important;top:calc(100% + 8px)!important;width:min(280px,calc(100vw - 32px))!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;transform:none!important;margin:0!important;padding:8px!important;background:#fff!important;border:1px solid #dedee2!important;border-radius:16px!important;box-shadow:0 12px 32px #0002!important;z-index:1001!important;display:none!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu[open] > .mobile-menu-panel{display:flex!important;flex-direction:column!important;gap:2px!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu > .mobile-menu-panel :is(a,button){display:block!important;padding:12px!important;color:#151517!important;-webkit-text-fill-color:#151517!important;background:transparent!important;text-decoration:none!important;text-align:left!important;font-size:15px!important;white-space:normal!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu[open] > summary > span:first-child{transform:translateY(4px) rotate(45deg)!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu[open] > summary > span:last-child{transform:translateY(-4px) rotate(-45deg)!important}
+html[data-flank-theme="light"] body .site-shell :is(.business-form,.auth-card,.flank-landing,.landing-copy){background:#fff!important;background-image:none!important;color:#151517!important}
 </style></body>
 </html>
