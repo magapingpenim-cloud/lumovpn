@@ -2,9 +2,9 @@
 {% block title %}FlankVPN — Интернет без ограничений{% endblock %}
 {% block content %}
 <style>
-html body.home-layout .site-shell{background:linear-gradient(125deg,#dce1ed,#bfc9e3 38%,#e9e9f2 68%,#b4b1d6)!important;position:relative;overflow:hidden}
+html body.home-layout .site-shell{background:linear-gradient(135deg,#d2d8e0,#c6ced9 55%,#e0e3e9)!important;position:relative;overflow:hidden}
 html body.home-layout .site-shell:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(128deg,transparent 0 100px,#ffffff80 102px 106px,#777d9a30 108px 160px,transparent 165px 230px);transform:scale(1.2);filter:blur(1px)}
-html body.home-layout .site-shell > header.site-nav.site-nav{position:relative!important;top:auto!important;margin:14px auto 0!important;width:calc(100% - 28px)!important;max-width:1100px!important;box-sizing:border-box;background:#fffffff0!important;border:1px solid #ffffff!important;border-radius:20px!important;display:flex!important;justify-content:space-between!important;padding:12px 18px!important}
+html body.home-layout .site-shell > header.site-nav.site-nav{position:sticky!important;top:10px!important;margin:14px auto 0!important;width:calc(100% - 28px)!important;max-width:1100px!important;box-sizing:border-box;background:#fffffff0!important;border:1px solid #ffffff!important;border-radius:20px!important;display:flex!important;justify-content:space-between!important;padding:12px 18px!important}
 html body.home-layout .site-shell > main.home-main{position:relative!important;display:block!important;width:100%!important;max-width:1100px!important;margin:auto!important;padding:clamp(54px,12vw,130px) 14px 36px!important;box-sizing:border-box!important;height:auto!important;min-height:0!important;overflow:visible!important}
 .flank-landing{background:#f8f8f6;border:1px solid #fff;border-radius:30px;overflow:hidden;color:#17171b;box-shadow:0 20px 70px #30334d18}
 .flank-landing .landing-copy{padding:clamp(24px,6vw,65px)}
@@ -17,7 +17,7 @@ html body .flank-landing h2{font-size:clamp(28px,5.5vw,48px)!important;line-heig
 html body .flank-landing .landing-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 18px;border-radius:15px;text-decoration:none!important;font-size:15px;font-weight:650;box-sizing:border-box}
 html body .flank-landing .landing-primary{background:#17171b!important;color:white!important;-webkit-text-fill-color:white!important}
 html body .flank-landing .landing-secondary{background:transparent!important;color:#17171b!important;-webkit-text-fill-color:#17171b!important;border:1px solid #d0d0d7}
-.flank-landing .landing-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#17171b;color:white}
+.flank-landing .landing-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#17171b;color:white}
 .flank-landing .landing-stats div{padding:24px 18px;border-right:1px solid #ffffff20}
 .flank-landing .landing-stats strong{display:block;font-size:36px;color:white;letter-spacing:-.05em}
 .flank-landing .landing-stats span{display:block;font-size:13px;line-height:1.5;color:#b9bac6;margin-top:8px}
@@ -31,9 +31,16 @@ html body .flank-landing .landing-secondary{background:transparent!important;col
   <h1>FlankVPN</h1>
   <h2>Интернет без ограничений.</h2>
   <p>Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через Happ или INCY.</p>
-  <div class="landing-actions"><a class="landing-primary" href="{{ url_for('register') }}">Начать бесплатно →</a><a class="landing-secondary" href="{{ url_for('login') }}">Войти</a></div>
+  <div class="landing-actions"><a class="landing-primary" href="{{ url_for('register') }}">Начать бесплатно →</a><a class="landing-secondary" href="#landing-plans">Тарифы</a></div>
  </div>
- <div class="landing-stats"><div><strong>10</strong><span>дней бесплатно</span></div><div><strong>3</strong><span>устройства</span></div><div><strong>∞</strong><span>безлимитный трафик</span></div></div>
+ <div class="landing-stats"><div><strong>10</strong><span>дней бесплатно</span></div><div><strong>3</strong><span>устройства</span></div><div><strong>∞</strong><span>безлимитный трафик</span></div><div><strong>249 ₽</strong><span>от / месяц</span></div></div>
 </section>
+<section id="landing-plans" class="landing-plans"><h2>Выберите свой план.</h2>{% for months,price in [(1,249),(3,749),(12,2199)] %}<article class="landing-plan"><span>{{ months }} {{ 'месяц' if months == 1 else 'месяца' if months == 3 else 'месяцев' }}</span><strong>{{ price }} ₽</strong><p>Безлимитный трафик · До 3 устройств</p><a href="{{ url_for('tariffs') }}">Выбрать тариф</a></article>{% endfor %}</section>
+<style>
+.landing-plans{margin-top:70px;scroll-margin-top:100px}.landing-plans h2{font-size:clamp(32px,7vw,56px);letter-spacing:-.05em}.landing-plan{background:#f8f8f6;color:#17171b;border:1px solid #d5d5dc;padding:30px;border-radius:22px;margin:12px 0;transition:background .4s,color .4s,transform .4s}.landing-plan strong{display:block;font-size:48px;letter-spacing:-.05em;margin:20px 0}.landing-plan a{display:inline-block;padding:12px 18px;border:1px solid currentColor;border-radius:12px;color:inherit!important}.landing-plan.is-current{background:#17171b;color:white;transform:translateY(-3px)}.landing-plan p{color:inherit}.landing-stats div{border-bottom:1px solid #ffffff20}@media(prefers-reduced-motion:reduce){.landing-plan{transition:none}}
+</style>
+<script>
+(()=>{const cards=[...document.querySelectorAll('.landing-plan')];if(!('IntersectionObserver' in window))return;const o=new IntersectionObserver(entries=>{entries.forEach(e=>e.target.classList.toggle('is-current',e.isIntersecting))},{rootMargin:'-25% 0px -35% 0px',threshold:0});cards.forEach(c=>o.observe(c));})();
+</script>
 <nav class="flank-links"><a href="https://t.me/flankvpn_bot">Telegram бот</a><a href="{{ url_for('business') }}">Для бизнеса</a><a href="{{ url_for('support') }}">Поддержка</a></nav>
 {% endblock %}
