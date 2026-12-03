@@ -13,7 +13,7 @@ html body .site-shell .auth-modern .auth-tabs button::before,html body .site-she
     <h1 id="auth-heading">{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
     <p class="muted auth-lead">Почта или Telegram</p>
     <nav class="auth-tabs" aria-label="Авторизация"><button type="button" data-url="{{ url_for('login') }}" class="{{ 'active' if mode == 'login' else '' }}">Вход</button><button type="button" data-url="{{ url_for('register') }}" class="{{ 'active' if mode == 'register' else '' }}">Регистрация</button></nav>
-    <a class="btn secondary full auth-telegram" href="{{ url_for('telegram_sign_in') }}">Telegram</a>
+    <a class="btn secondary full auth-telegram" href="https://t.me/flankvpn_bot">Telegram бот</a>
     <div class="portal-separator">или по почте</div>
     {% for form_mode in ["login","register"] %}
     <form method="post" action="{{ url_for(form_mode) }}" data-auth-form="{{ form_mode }}" {% if mode != form_mode %}hidden{% endif %} class="stack auth-form">
