@@ -598,7 +598,8 @@ def trial_intro():
 
 @app.route("/")
 def index():
- return redirect(url_for("dashboard" if current_user.is_authenticated else "login"))
+ if current_user.is_authenticated: return redirect(url_for("dashboard"))
+ return render_template("index.html")
 @app.route("/business")
 def business():
  prices={str(month):int(_tariff_price(month)) for month in range(1,37)}
