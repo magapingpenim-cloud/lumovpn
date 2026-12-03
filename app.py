@@ -605,7 +605,9 @@ def business():
  return render_template("business.html",business_prices=prices)
  
 @app.route("/tariffs")
-def tariffs(): return render_template("tariffs.html")
+def tariffs():
+ if not current_user.is_authenticated: return redirect(url_for("login"))
+ return render_template("tariffs.html")
 @app.route("/connection")
 def connection(): return render_template("connection.html")
 @app.route("/support")
