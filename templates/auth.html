@@ -15,7 +15,7 @@ html body .site-shell .auth-modern .auth-tabs a.active{background:#eae7ff!import
 <style>
 html body .site-shell .auth-modern .auth-tabs button{transition:none!important;animation:none!important;text-decoration:none!important}
 html body .site-shell .auth-modern .auth-tabs button::before,html body .site-shell .auth-modern .auth-tabs button::after{content:none!important;display:none!important}
-html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#fff!important;color:#17171d!important;-webkit-text-fill-color:#17171d!important}
+html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#fff!important;color:#626477!important;-webkit-text-fill-color:#626477!important}
 </style>
 <section class="auth auth-modern">
   <div class="auth-card card">
@@ -48,10 +48,10 @@ html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#ff
   document.getElementById('auth-heading').textContent=register?'Регистрация':'Вход в кабинет';
   document.getElementById('auth-forgot').hidden=register;
   document.title=(register?'Регистрация':'Вход')+' — FlankVPN';
-  if(push&&location.pathname!==new URL(tabs[register?1:0].href).pathname)history.pushState({authMode:mode},'',tabs[register?1:0].dataset.url);
+  if(push&&location.pathname!==new URL(tabs[register?1:0].dataset.url,location.href).pathname)history.pushState({authMode:mode},'',tabs[register?1:0].dataset.url);
  }
  tabs.forEach((a,i)=>a.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();show(i?'register':'login',true);}));
- window.addEventListener('popstate',()=>show(location.pathname===new URL(tabs[1].href).pathname?'register':'login',false));
+ window.addEventListener('popstate',()=>show(location.pathname===new URL(tabs[1].dataset.url,location.href).pathname?'register':'login',false));
 })();
 </script>
 {% endblock %}
