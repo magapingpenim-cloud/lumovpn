@@ -2085,23 +2085,21 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
  token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
  if not token or not chat_id: return False
  date_msk=(expiry+timedelta(hours=3)).strftime("%d.%m.%Y, %H:%M")
- if days_left==-3:
-  hours=max(1,int(((expiry-datetime.utcnow()).total_seconds()+3599)//3600))
-  message=f"🐱 <b>Котик волнуется: осталось {hours} ч.!</b>\n\nТвой доступ к FlankVPN закончится в {date_msk} (МСК).\n\nПродли подписку, чтобы оставаться на связи без перерывов."
- elif days_left>0:
-  message=f"🐱 <b>Котик начинает переживать…</b>\n\nТвоя подписка FlankVPN заканчивается {date_msk} (МСК).\n\nНе оставайся без свободного интернета!"
+ titles={7:"🐱 Котик напоминает о подписке",5:"🐾 Осталось 5 дней",3:"🐱 Котик начинает переживать",1:"⏳ Остались сутки",-3:"🐱 Котик волнуется: осталось 3 часа",-1:"⚠️ Остался всего час!"}
+ if days_left in titles or days_left>0:
+  message=f"<b>{titles.get(days_left,'🐱 Котик напоминает о подписке')}</b>\n\nТвой доступ к FlankVPN закончится {date_msk} (МСК).\n\nПродли подписку, чтобы оставаться на связи без перерывов."
  else:
-  message=f"🐱 <b>Котик ждёт твоего возвращения!</b>\n\nПодписка FlankVPN закончилась {date_msk} (МСК).\n\nПродли её, чтобы снова подключиться."
+  message=f"😿 <b>Котик ждёт твоего возвращения!</b>\n\nПодписка FlankVPN закончилась {date_msk} (МСК).\n\nПродли её, чтобы снова подключиться."
  promo=PromoCode.query.filter_by(code="KOTIK",active=True).first()
  if promo and (not promo.expires_at or promo.expires_at>=datetime.utcnow()):
   used=PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first()
   if not used and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
-   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> при оплате на сайте. Промокод: <code>KOTIK</code>"
+   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> при оплате в боте. Промокод: <code>KOTIK</code>"
  try:
   response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",
    json={"chat_id":str(chat_id),"text":message,
     "parse_mode":"HTML",
-    "reply_markup":{"inline_keyboard":[[{"text":"🛒 Продлить подписку","callback_data":"show_tariffs"}],[{"text":"🎁 Оплатить на сайте","url":"https://flankvpn.ru/?source=telegram"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"💬 Поддержка","callback_data":"support_info"}]]},
+    "reply_markup":{"inline_keyboard":[[{"text":"🛒 Продлить подписку","callback_data":"show_tariffs"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"💬 Поддержка","callback_data":"support_info"}]]},
     "disable_web_page_preview":True},timeout=12)
   response.raise_for_status()
   return bool(response.json().get("ok"))
@@ -2165,11 +2163,7 @@ def subscription_reminders():
     if not already and send_subscription_notice_email(user,expiry,days_left):
      db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=expiry_key,days_left=days_left,channel="email"))
      sent_email+=1
-   if telegram_id:
-    already=SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=expiry_key,days_left=days_left,channel="telegram").first()
-    if not already and send_subscription_notice_telegram(telegram_id,user,expiry,days_left):
-     db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=expiry_key,days_left=days_left,channel="telegram"))
-     sent_telegram+=1
+   # Telegram notices are handled by the dedicated minute worker.
    db.session.commit()
   except Exception:
    db.session.rollback()
@@ -2439,16 +2433,19 @@ if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
  from threading import Thread
  Thread(target=telegram_polling_worker if os.getenv("TELEGRAM_MODE","polling")=="polling" else telegram_watchdog,daemon=True,name="telegram-worker").start()
 
-def telegram_three_hour_worker():
+def telegram_subscription_notice_worker():
  import time
  while True:
   try:
    with app.app_context():
     now=datetime.utcnow()
-    users=User.query.filter(User.subscription_expires_at>now,User.subscription_expires_at<=now+timedelta(hours=3)).all()
+    users=User.query.filter(User.subscription_expires_at>now-timedelta(days=1),User.subscription_expires_at<=now+timedelta(days=7)).all()
     for user in users:
      try:
       expiry=user.subscription_expires_at
+      remaining=(expiry-now).total_seconds()
+      stage=next((s for s,limit in [(0,0),(-1,3600),(-3,10800),(1,86400),(3,259200),(5,432000),(7,604800)] if remaining<=limit),None)
+      if stage is None: continue
       linked=TelegramAccount.query.filter_by(user_id=user.id).first()
       chat_id=linked.telegram_id if linked else None
       if not chat_id:
@@ -2456,9 +2453,9 @@ def telegram_three_hour_worker():
        chat_id=order.telegram_id if order else None
       if not chat_id: continue
       key=expiry.date().isoformat()
-      if SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=-3,channel="telegram").first(): continue
-      if send_subscription_notice_telegram(chat_id,user,expiry,-3):
-       db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=-3,channel="telegram"))
+      if SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram").first(): continue
+      if send_subscription_notice_telegram(chat_id,user,expiry,stage):
+       db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram"))
        db.session.commit()
      except Exception as exc:
       db.session.rollback()
@@ -2468,7 +2465,7 @@ def telegram_three_hour_worker():
   time.sleep(60)
 
 from threading import Thread
-Thread(target=telegram_three_hour_worker,daemon=True,name="telegram-three-hour-reminders").start()
+Thread(target=telegram_subscription_notice_worker,daemon=True,name="telegram-subscription-reminders").start()
 
 def registration_reminder_worker():
  import time
