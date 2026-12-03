@@ -2,20 +2,11 @@
 {% block title %}{{ 'Регистрация' if mode == 'register' else 'Вход' }} — FlankVPN{% endblock %}
 {% block content %}
 <style>
-html body .site-shell .auth-modern .auth-tabs button,html body .site-shell .auth-modern .auth-tabs button:visited,html body .site-shell .auth-modern .auth-tabs button:hover,html body .site-shell .auth-modern .auth-tabs button:active{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
+html body .site-shell .auth-modern .auth-tabs button,html body .site-shell .auth-modern .auth-tabs button:hover,html body .site-shell .auth-modern .auth-tabs button:active,html body .site-shell .auth-modern .auth-tabs button:focus{appearance:none;-webkit-appearance:none;flex:1;min-width:0;margin:0;padding:12px 4px;border:0!important;border-radius:10px;background:#fff!important;color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;box-shadow:none!important;font:inherit;font-weight:650;cursor:pointer;transition:none!important;animation:none!important;transform:none!important;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html body .site-shell .auth-modern .auth-tabs button.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important}
-.auth-modern [hidden]{display:none!important}
-html body .site-shell .auth-modern .auth-tabs button{appearance:none;flex:1;min-width:0;margin:0;padding:12px 4px;border:0!important;border-radius:10px;background:transparent!important;font:inherit;font-weight:650;cursor:pointer;transition:none!important;transform:none!important}
-html body .site-shell .auth-modern .auth-tabs button::before,html body .site-shell .auth-modern .auth-tabs button::after{content:none!important}
-html body .site-shell .auth-modern .auth-tabs button.active{background:#eae7ff!important}
-html body .site-shell .auth-modern .auth-tabs a::before,html body .site-shell .auth-modern .auth-tabs a::after{display:none!important;content:none!important}
-html body .site-shell .auth-modern .auth-tabs a{transition:none!important;background:transparent!important}
-html body .site-shell .auth-modern .auth-tabs a.active{background:#eae7ff!important}
-</style>
-<style>
-html body .site-shell .auth-modern .auth-tabs button{transition:none!important;animation:none!important;text-decoration:none!important}
 html body .site-shell .auth-modern .auth-tabs button::before,html body .site-shell .auth-modern .auth-tabs button::after{content:none!important;display:none!important}
-html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#fff!important;color:#626477!important;-webkit-text-fill-color:#626477!important}
+.auth-modern [hidden]{display:none!important}
+.auth-modern .auth-form,.auth-modern .auth-card,.auth-modern .auth-tabs{animation:none!important;transition:none!important}
 </style>
 <section class="auth auth-modern">
   <div class="auth-card card">
@@ -48,7 +39,7 @@ html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#ff
   document.getElementById('auth-heading').textContent=register?'Регистрация':'Вход в кабинет';
   document.getElementById('auth-forgot').hidden=register;
   document.title=(register?'Регистрация':'Вход')+' — FlankVPN';
-  if(push&&location.pathname!==new URL(tabs[register?1:0].dataset.url,location.href).pathname)history.pushState({authMode:mode},'',tabs[register?1:0].dataset.url);
+  if(push&&location.pathname!==new URL(tabs[register?1:0].dataset.url,location.href).pathname)history.replaceState({authMode:mode},'',tabs[register?1:0].dataset.url);
  }
  tabs.forEach((a,i)=>a.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();show(i?'register':'login',true);}));
  window.addEventListener('popstate',()=>show(location.pathname===new URL(tabs[1].dataset.url,location.href).pathname?'register':'login',false));
