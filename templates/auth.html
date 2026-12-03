@@ -3,11 +3,11 @@
 {% block content %}
 <section class="auth auth-modern">
   <div class="auth-card card">
-    <div class="auth-brand-mark" aria-hidden="true">M</div>
-    <div class="eyebrow">FLANKVPN ACCOUNT</div>
-    <h1>{{ 'Создать аккаунт' if mode == 'register' else 'С возвращением' }}</h1>
-    <p class="muted auth-lead">{{ 'Зарегистрируйся по email, чтобы получить доступ к личному кабинету.' if mode == 'register' else 'Войди по email и паролю.' }}</p>
-    <a class="btn primary full" href="{{ url_for('telegram_sign_in') }}">Войти через Telegram</a>
+    <h1>{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
+    <p class="muted auth-lead">Почта или Telegram</p>
+    <nav class="auth-tabs"><a class="{{ 'active' if mode == 'login' else '' }}" href="{{ url_for('login') }}">Вход</a><a class="{{ 'active' if mode == 'register' else '' }}" href="{{ url_for('register') }}">Регистрация</a></nav>
+    <a class="btn secondary full auth-telegram" href="{{ url_for('telegram_sign_in') }}">Telegram</a>
+    <div class="portal-separator">или по почте</div>
     <form method="post" class="stack auth-form">
       {% if mode == 'register' %}<label>Имя пользователя<input name="nickname" type="text" minlength="3" maxlength="24" pattern="[A-Za-zА-Яа-яЁё0-9_-]{3,24}" autocomplete="nickname" placeholder="Например, Bogdan" required></label>{% endif %}
       <label>Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
