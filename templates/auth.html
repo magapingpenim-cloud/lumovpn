@@ -6,6 +6,11 @@ html body .site-shell .auth-modern .auth-tabs a,html body .site-shell .auth-mode
 html body .site-shell .auth-modern .auth-tabs a.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important}
 .auth-modern [hidden]{display:none!important}
 </style>
+<style>
+html body .site-shell .auth-modern .auth-tabs a{transition:none!important;animation:none!important;text-decoration:none!important}
+html body .site-shell .auth-modern .auth-tabs a::before,html body .site-shell .auth-modern .auth-tabs a::after{content:none!important;display:none!important}
+html body .site-shell .auth-modern .auth-tabs a:not(.active){background:#fff!important;color:#17171d!important;-webkit-text-fill-color:#17171d!important}
+</style>
 <section class="auth auth-modern">
   <div class="auth-card card">
     <h1 id="auth-heading">{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
