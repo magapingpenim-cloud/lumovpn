@@ -4,7 +4,7 @@
 <section class="dashboard-welcome">
   <div>
     <div class="eyebrow">ЛИЧНЫЙ КАБИНЕТ · МОИ ПОДПИСКИ</div>
-    <h1>Мои подписки</h1>
+    <h1>Привет, {{ current_user.nickname }}!</h1>
     <p>Здесь хранятся твои активные VPN-подписки, ссылки и QR-коды.</p>
   </div>
 </section>
@@ -15,7 +15,7 @@
 {% endif %}
 {% set ready_orders = orders|selectattr('status','equalto','active')|selectattr('subscription_url')|list %}
 {% set current_subscription = latest_subscription if subscription_active else none %}
-{% if show_connect_guide and current_subscription %}
+{% if false and show_connect_guide and current_subscription %}
 <div class="onboarding-backdrop" id="flank-onboarding" role="dialog" aria-modal="true" aria-label="Инструкция по подключению FlankVPN">
  <section class="onboarding-shell">
   <button class="onboarding-close" type="button" id="onboarding-close" aria-label="Закрыть инструкцию">×</button>
@@ -79,7 +79,7 @@
 .expired-subscription-notice .btn{margin-top:9px}
 </style>
 <section class="ready-subscriptions" aria-label="Мои подписки">
-  <div class="section-title-row"><div><div class="eyebrow">ТВОЙ ДОСТУП</div><h2>Твоя подписка</h2><p class="muted">Все продления добавляются к этой же подписке. Покупка и продление доступны на главной странице в разделе «Тарифы».</p></div></div>
+  <div class="section-title-row"><div><div class="eyebrow">ТВОЙ ДОСТУП</div><h2>Твоя подписка</h2><p class="muted">Все продления добавляются к этой же подписке. Покупка и продление доступны в разделе «Тарифы».</p></div></div>
   {% if current_subscription %}
     {% set o = current_subscription %}
     <article class="ready-card">
@@ -113,7 +113,7 @@
     <div class="panel empty-subscriptions">
       <div class="eyebrow">ПОКА ПУСТО</div>
       <h2>У тебя ещё нет активных подписок</h2>
-      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери тариф на главной странице. Если бесплатная подписка не появилась, обратись в поддержку.</p>{% endif %}
+      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери тариф в разделе «Тарифы». Если бесплатная подписка не появилась, обратись в поддержку.</p>{% endif %}
       <a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
     </div>
   {% endif %}
