@@ -140,12 +140,33 @@ html body .site-shell .auth-modern .auth-card .btn.primary:not(.auth-telegram){b
 .portal-separator{display:flex;align-items:center;gap:12px;color:#626477;margin:20px 0}.portal-separator:before,.portal-separator:after{content:"";height:1px;background:#dedee5;flex:1}
 html body .site-shell .dashboard-welcome{padding:10px 0!important;margin:0 0 12px!important;background:none!important}
 html body .site-shell .ready-card{background:white!important;color:#15151b!important}
-</style></head>
+</style><style>
+html body .site-shell > header.site-nav.site-nav > .mobile-menu{display:block!important;order:3;position:relative}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu > summary{width:42px!important;height:42px!important;display:grid!important;place-content:center!important;gap:6px!important;background:#88888815!important;border-radius:12px!important;cursor:pointer}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu > summary > span{transition:transform .24s ease!important;transform-origin:center!important;width:20px!important;height:2px!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu[open] > summary > span:first-child{transform:translateY(4px) rotate(45deg)!important}
+html body .site-shell > header.site-nav.site-nav > .mobile-menu[open] > summary > span:last-child{transform:translateY(-4px) rotate(-45deg)!important}
+html body .site-shell .mobile-menu-panel{left:auto!important;right:0!important;min-width:190px}
+#flank-lang,#flank-theme{border:1px solid #88888830!important;background:#88888812!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;border-radius:12px!important;padding:8px!important;min-width:40px;min-height:40px;font-size:13px!important}
+html body .site-shell > header.site-nav.site-nav .nav-actions{display:flex!important;gap:5px;align-items:center;margin-left:auto}
+html[data-flank-theme=dark] {color-scheme:dark;background:#101012}
+html[data-flank-theme=dark] body,html[data-flank-theme=dark] body .site-shell{background:#101012!important;color:#f5f5f7!important}
+html[data-flank-theme=dark] body .site-shell :is(header.site-nav.site-nav,.auth-modern .auth-card,.pricing-card,.ready-card,.card,.order,.portal-bottom,.mobile-menu-panel,.flank-landing,.landing-plan,.trial-banner,.auth-tabs button){background:#19191c!important;border-color:#35353d!important;color:#f5f5f7!important}
+html[data-flank-theme=dark] body .site-shell :is(h1,h2,h3,p,label,small,.brand-wordmark,.muted,.flank-links a,.portal-separator,.auth-lead,.plan-price,.plan-monthly,.plan-features li){color:#e5e5ec!important;-webkit-text-fill-color:currentColor!important}
+html[data-flank-theme=dark] body .site-shell :is(input,textarea,select,.auth-modern .auth-card .auth-telegram,.portal-logout button,.landing-secondary){background:#202024!important;color:#f5f5f7!important;-webkit-text-fill-color:currentColor!important;border-color:#44444d!important}
+html[data-flank-theme=dark] body .site-shell .auth-tabs button.active{background:#302b50!important;color:#c1baff!important;-webkit-text-fill-color:currentColor!important}
+html[data-flank-theme=dark] body .site-shell .mobile-menu summary span{background:#fff!important}
+html[data-flank-theme=dark] body .site-shell .landing-plan.is-current{background:#353064!important}
+@media(max-width:420px){html body .site-shell > header.site-nav.site-nav{gap:5px!important;padding:10px!important}html body .site-shell .brand-wordmark{font-size:20px!important}}
+</style>
+<script>
+(()=>{try{const t=localStorage.getItem('flank-theme')||'auto';document.documentElement.dataset.flankTheme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch(e){}})();
+</script></head>
 <body class="{{ 'home-layout' if request.endpoint == 'index' else ('business-layout' if request.endpoint == 'business' else 'inner-layout') }}">
   <div class="site-shell">
     <header class="site-nav {{ 'site-nav-home' if request.endpoint == 'index' else '' }}">
       <details class="mobile-menu">
-        <summary aria-label="Открыть меню"><span></span><span></span><span></span></summary>
+        <summary aria-label="Открыть меню"><span></span><span></span></summary>
         <div class="mobile-menu-panel">
           <a href="{{ url_for('index') }}">Главная</a>
           <a href="{{ url_for('tariffs') }}">Тарифы</a>
@@ -173,7 +194,7 @@ html body .site-shell .ready-card{background:white!important;color:#15151b!impor
         <a class="{{ 'active' if request.endpoint == 'connection' else '' }}" href="{{ url_for('connection') }}">Подключение</a>
         <a class="{{ 'active' if request.endpoint in ['support','my_support'] else '' }}" href="{{ url_for('support') }}">Поддержка</a>
       </nav>
-      <div class="nav-actions">
+      <div class="nav-actions"><button type="button" id="flank-lang" aria-label="Language">RU</button><button type="button" id="flank-theme" aria-label="Тема">☀</button>
         {% if current_user.is_authenticated %}
           <form class="portal-logout" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Выйти</button></form>
         {% else %}
@@ -241,5 +262,8 @@ html body .site-shell .ready-card{background:white!important;color:#15151b!impor
       });
     })();
   </script>
-</body>
+<script>
+(()=>{const root=document.documentElement,media=matchMedia('(prefers-color-scheme: dark)'),theme=document.getElementById('flank-theme'),lang=document.getElementById('flank-lang');let mode=localStorage.getItem('flank-theme')||'auto',language=localStorage.getItem('flank-lang')||'ru';function apply(){root.dataset.flankTheme=mode==='auto'?(media.matches?'dark':'light'):mode;theme.textContent=({light:'☀',dark:'☾',auto:'Auto'})[mode];theme.title=({light:'Светлая',dark:'Тёмная',auto:'Автоматическая'})[mode];document.querySelector('meta[name=theme-color]').content=root.dataset.flankTheme==='dark'?'#101012':'#f0f0f3'}theme.onclick=()=>{mode=({auto:'light',light:'dark',dark:'auto'})[mode];localStorage.setItem('flank-theme',mode);apply()};media.addEventListener('change',apply);apply();
+const dict={'Главная':'Home','Тарифы':'Plans','Для бизнеса':'Business','Подключение':'Connection','Поддержка':'Support','Моя подписка':'My subscription','Настройки':'Settings','Мои обращения':'My tickets','Выйти':'Log out','Войти':'Sign in','Регистрация':'Sign up','Вход':'Sign in','Вход в кабинет':'Sign in to your account','Почта или Telegram':'Email or Telegram','Telegram бот':'Telegram bot','или по почте':'or by email','Пароль':'Password','Повтори пароль':'Repeat password','Имя пользователя':'Username','Создать аккаунт':'Create account','Забыли пароль?':'Forgot password?','10 дней бесплатно':'10 days free','Интернет без ограничений.':'Internet without limits.','Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через Happ или INCY.':'Access your favorite services with FlankVPN. Unlimited traffic, up to 3 devices and easy setup with Happ or INCY.','Начать бесплатно →':'Start free →','дней бесплатно':'days free','устройства':'devices','безлимитный трафик':'unlimited traffic','от / месяц':'from / month','Выберите свой план.':'Choose your plan.','1 месяц':'1 month','3 месяца':'3 months','12 месяцев':'12 months','Безлимитный трафик · До 3 устройств':'Unlimited traffic · Up to 3 devices','Выбрать тариф':'Choose plan','Для регистрации по email мы отправим код подтверждения.':'We will email you a verification code.'};const originals=new WeakMap();function translate(){root.lang=language;lang.textContent=language.toUpperCase();const walker=document.createTreeWalker(document.querySelector('.site-shell'),NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.parentElement.closest('script,style,textarea,#flank-lang,#flank-theme'))continue;const current=n.nodeValue.trim();if(dict[current])originals.set(n,current);const original=originals.get(n);if(original)n.nodeValue=n.nodeValue.replace(current,language==='en'?dict[original]:original)}}lang.onclick=()=>{language=language==='ru'?'en':'ru';localStorage.setItem('flank-lang',language);translate()};translate();document.querySelectorAll('.auth-tabs button').forEach(b=>b.addEventListener('click',()=>translate()));})();
+</script></body>
 </html>
