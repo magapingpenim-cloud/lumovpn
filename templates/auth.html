@@ -2,20 +2,23 @@
 {% block title %}{{ 'Регистрация' if mode == 'register' else 'Вход' }} — FlankVPN{% endblock %}
 {% block content %}
 <style>
-html body .site-shell .auth-modern .auth-tabs a,html body .site-shell .auth-modern .auth-tabs a:visited,html body .site-shell .auth-modern .auth-tabs a:hover,html body .site-shell .auth-modern .auth-tabs a:active{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
-html body .site-shell .auth-modern .auth-tabs a.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important}
+html body .site-shell .auth-modern .auth-tabs button,html body .site-shell .auth-modern .auth-tabs button:visited,html body .site-shell .auth-modern .auth-tabs button:hover,html body .site-shell .auth-modern .auth-tabs button:active{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
+html body .site-shell .auth-modern .auth-tabs button.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important}
 .auth-modern [hidden]{display:none!important}
+html body .site-shell .auth-modern .auth-tabs button{appearance:none;flex:1;min-width:0;margin:0;padding:12px 4px;border:0!important;border-radius:10px;background:transparent!important;font:inherit;font-weight:650;cursor:pointer;transition:none!important;transform:none!important}
+html body .site-shell .auth-modern .auth-tabs button::before,html body .site-shell .auth-modern .auth-tabs button::after{content:none!important}
+html body .site-shell .auth-modern .auth-tabs button.active{background:#eae7ff!important}
 </style>
 <style>
-html body .site-shell .auth-modern .auth-tabs a{transition:none!important;animation:none!important;text-decoration:none!important}
-html body .site-shell .auth-modern .auth-tabs a::before,html body .site-shell .auth-modern .auth-tabs a::after{content:none!important;display:none!important}
-html body .site-shell .auth-modern .auth-tabs a:not(.active){background:#fff!important;color:#17171d!important;-webkit-text-fill-color:#17171d!important}
+html body .site-shell .auth-modern .auth-tabs button{transition:none!important;animation:none!important;text-decoration:none!important}
+html body .site-shell .auth-modern .auth-tabs button::before,html body .site-shell .auth-modern .auth-tabs button::after{content:none!important;display:none!important}
+html body .site-shell .auth-modern .auth-tabs button:not(.active){background:#fff!important;color:#17171d!important;-webkit-text-fill-color:#17171d!important}
 </style>
 <section class="auth auth-modern">
   <div class="auth-card card">
     <h1 id="auth-heading">{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
     <p class="muted auth-lead">Почта или Telegram</p>
-    <nav class="auth-tabs"><a class="{{ 'active' if mode == 'login' else '' }}" href="{{ url_for('login') }}">Вход</a><a class="{{ 'active' if mode == 'register' else '' }}" href="{{ url_for('register') }}">Регистрация</a></nav>
+    <nav class="auth-tabs" aria-label="Авторизация"><button type="button" data-url="{{ url_for('login') }}" class="{{ 'active' if mode == 'login' else '' }}">Вход</button><button type="button" data-url="{{ url_for('register') }}" class="{{ 'active' if mode == 'register' else '' }}">Регистрация</button></nav>
     <a class="btn secondary full auth-telegram" href="{{ url_for('telegram_sign_in') }}">Telegram</a>
     <div class="portal-separator">или по почте</div>
     {% for form_mode in ["login","register"] %}
@@ -36,23 +39,23 @@ html body .site-shell .auth-modern .auth-tabs a:not(.active){background:#fff!imp
     </div>
     {% endfor %}
     <style>
-    html body .site-shell .auth-tabs a,html body .site-shell .auth-tabs a:hover,html body .site-shell .auth-tabs a:visited,html body .site-shell .auth-tabs a:focus{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;background:transparent!important;transition:none!important}
-    html body .site-shell .auth-tabs a.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important;text-decoration:none!important}
-    .auth-tabs a::after,.auth-tabs a::before{display:none!important}
+    html body .site-shell .auth-tabs button,html body .site-shell .auth-tabs button:hover,html body .site-shell .auth-tabs button:visited,html body .site-shell .auth-tabs button:focus{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;background:transparent!important;transition:none!important}
+    html body .site-shell .auth-tabs button.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important;text-decoration:none!important}
+    .auth-tabs button::after,.auth-tabs button::before{display:none!important}
     [data-auth-panel][hidden]{display:none!important}
     </style>
     <script>
-    (()=>{const tabs=[...document.querySelectorAll('.auth-tabs a')],panels=[...document.querySelectorAll('[data-auth-panel]')],heading=document.querySelector('.auth-card h1');
+    (()=>{const tabs=[...document.querySelectorAll('.auth-tabs button')],panels=[...document.querySelectorAll('[data-auth-panel]')],heading=document.querySelector('.auth-card h1');
     function switchMode(mode,push){tabs.forEach((tab,i)=>{const active=mode===(i===0?'login':'register');tab.classList.toggle('active',active);if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');});panels.forEach(p=>p.hidden=p.dataset.authPanel!==mode);heading.textContent=mode==='register'?'Регистрация':'Вход в кабинет';document.title=(mode==='register'?'Регистрация':'Вход')+' — FlankVPN';if(push)history.pushState(null,'',tabs[mode==='register'?1:0].href);}
     tabs.forEach((tab,i)=>tab.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();switchMode(i===0?'login':'register',location.pathname!==new URL(tab.href).pathname);}));
-    window.addEventListener('popstate',()=>switchMode(location.pathname===new URL(tabs[1].href).pathname?'register':'login',false));
+    window.addEventListener('popstate',()=>switchMode(location.pathname===new URL(tabs[1].dataset.url,location.origin).pathname?'register':'login',false));
     })();
     </script>
   </div>
 </section>
 <script>
 (function(){
- const tabs=[...document.querySelectorAll('.auth-tabs a')], forms=[...document.querySelectorAll('[data-auth-form]')];
+ const tabs=[...document.querySelectorAll('.auth-tabs button')], forms=[...document.querySelectorAll('[data-auth-form]')];
  function show(mode,push){
   const register=mode==='register';
   forms.forEach(f=>f.hidden=f.dataset.authForm!==mode);
@@ -60,7 +63,7 @@ html body .site-shell .auth-modern .auth-tabs a:not(.active){background:#fff!imp
   document.getElementById('auth-heading').textContent=register?'Регистрация':'Вход в кабинет';
   document.getElementById('auth-forgot').hidden=register;
   document.title=(register?'Регистрация':'Вход')+' — FlankVPN';
-  if(push)history.pushState({authMode:mode},'',tabs[register?1:0].href);
+  if(push)history.pushState({authMode:mode},'',tabs[register?1:0].dataset.url);
  }
  tabs.forEach((a,i)=>a.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();show(i?'register':'login',true);}));
  window.addEventListener('popstate',()=>show(location.pathname===new URL(tabs[1].href).pathname?'register':'login',false));
