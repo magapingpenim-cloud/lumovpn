@@ -1139,13 +1139,23 @@ def process_telegram_update(update,token):
    rows.append([{"text":f"{tariff['title']} — {tariff['price']} ₽","callback_data":"tariff:"+key}])
   rows.append([{"text":"← Главное меню","callback_data":"main_menu"}])
   send("Выбери тариф FlankVPN:",keyboard=False,inline=rows)
- def show_payment_methods(key):
+ def bot_promo(code,user):
+  promo=PromoCode.query.filter_by(code=code,active=True).first() if code else None
+  if not promo or (promo.expires_at and promo.expires_at<datetime.utcnow()): return None
+  if promo.usage_limit is not None and PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()>=promo.usage_limit: return None
+  if PromoCodeRedemption.query.filter_by(promo_code_id=promo.id,user_id=user.id).first(): return None
+  if not 1<=promo.discount_percent<=90: return None
+  return promo
+ def show_payment_methods(key,promo=None):
   tariff=TARIFFS.get(key)
   if not tariff or key not in ("1","3","12"):
    send("Неизвестный тариф. Открой раздел «Тарифы» ещё раз.")
    return
-  send(f"Тариф: {tariff['title']}\nСтоимость: {tariff['price']} ₽\n\nОплата проходит через СБП. Нажми кнопку, чтобы перейти к оплате:",keyboard=False,
+  amount=int(round(tariff["price"]*(100-promo.discount_percent)/100)) if promo else tariff["price"]
+  discount_text=f"\nПромокод: {promo.code} (-{promo.discount_percent}%)" if promo else ""
+  send(f"Тариф: {tariff['title']}\nСтоимость: {amount} ₽{discount_text}\n\nОплата проходит через СБП. Нажми кнопку, чтобы перейти к оплате:",keyboard=False,
    inline=[[{"text":"Оплатить","callback_data":f"buy:{key}:sbp"}],
+           [{"text":"🎁 Ввести промокод","callback_data":"promo:"+key}],
            [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]])
  cmd=text_in.split(maxsplit=1)[0].lower() if text_in else ""
  arg=text_in.split(maxsplit=1)[1].strip() if len(text_in.split(maxsplit=1))>1 else ""
@@ -1287,10 +1297,19 @@ def process_telegram_update(update,token):
     if not draft:
      draft=TelegramCheckoutDraft(telegram_id=telegram_id)
      db.session.add(draft)
-    draft.pending_tariff=key; draft.nickname=None; draft.awaiting_nickname=False; draft.updated_at=datetime.utcnow()
+    draft.pending_tariff=key; draft.promo_code=None; draft.awaiting_promo=False; draft.nickname=None; draft.awaiting_nickname=False; draft.updated_at=datetime.utcnow()
     db.session.commit()
     show_payment_methods(key)
 
+  elif callback_data.startswith("promo:"):
+   key=callback_data.split(":",1)[1]
+   if key not in ("1","3","12"): return {"ok":True}
+   draft=TelegramCheckoutDraft.query.filter_by(telegram_id=telegram_id).first()
+   if not draft:
+    draft=TelegramCheckoutDraft(telegram_id=telegram_id); db.session.add(draft)
+   draft.pending_tariff=key; draft.awaiting_promo=True; draft.promo_code=None
+   db.session.commit()
+   send("🎁 Введи промокод одним сообщением.",keyboard=False,inline=[[{"text":"Отмена","callback_data":"tariff:"+key}]])
   elif callback_data.startswith("buy:"):
    parts=callback_data.split(":")
    if len(parts)!=3 or parts[1] not in ("1","3","12") or parts[2]!="sbp":
@@ -1308,8 +1327,12 @@ def process_telegram_update(update,token):
      else:
       try:
        shadow=bot_user(True)
-       amount=int(tariff["price"])
-       order=Order(user_id=shadow.id,nickname=shadow.nickname,email="",telegram_id=telegram_id,tariff_key=key,amount=amount,payment_method="sbp",status="awaiting_payment")
+       promo=bot_promo(draft.promo_code,shadow) if draft and draft.pending_tariff==key and draft.promo_code else None
+       if draft and draft.pending_tariff==key and draft.promo_code and not promo:
+        send("Промокод больше недоступен. Выбери тариф заново."); return {"ok":True}
+       discount=promo.discount_percent if promo else 0
+       amount=int(round(tariff["price"]*(100-discount)/100))
+       order=Order(promo_code=promo.code if promo else None,discount_percent=discount,user_id=shadow.id,nickname=shadow.nickname,email="",telegram_id=telegram_id,tariff_key=key,amount=amount,payment_method="sbp",status="awaiting_payment")
        db.session.add(order)
        db.session.flush()
        response=requests.post("https://api.yookassa.ru/v3/payments",
@@ -1369,6 +1392,14 @@ def process_telegram_update(update,token):
     send(f"Текущий статус заказа #{order.id}: {order.status}. Если нужна помощь, напиши в поддержку.")
   return {"ok":True}
  draft=TelegramCheckoutDraft.query.filter_by(telegram_id=telegram_id).first()
+ if draft and draft.awaiting_promo and text_in and not text_in.startswith("/") and draft.pending_tariff in ("1","3","12"):
+  promo=bot_promo(text_in.strip().upper(),bot_user(True))
+  if not promo:
+   send("Промокод недействителен или уже использован. Попробуй другой.",keyboard=False,inline=[[{"text":"Отмена","callback_data":"tariff:"+draft.pending_tariff}]])
+   return {"ok":True}
+  draft.promo_code=promo.code; draft.awaiting_promo=False; db.session.commit()
+  show_payment_methods(draft.pending_tariff,promo)
+  return {"ok":True}
  if cmd=="/start" or text_in=="🏠 Главное меню":
   try:
    requests.post("https://api.telegram.org/bot"+token+"/setChatMenuButton",json={"chat_id":chat_id,"menu_button":{"type":"commands"}},timeout=8).raise_for_status()
