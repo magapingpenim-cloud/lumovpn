@@ -1,23 +1,46 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Регистрация' if mode == 'register' else 'Вход' }} — FlankVPN{% endblock %}
 {% block content %}
+<style>
+html body .site-shell .auth-modern .auth-tabs a,html body .site-shell .auth-modern .auth-tabs a:visited,html body .site-shell .auth-modern .auth-tabs a:hover,html body .site-shell .auth-modern .auth-tabs a:active{color:#626477!important;-webkit-text-fill-color:#626477!important;text-decoration:none!important;border-bottom:0!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
+html body .site-shell .auth-modern .auth-tabs a.active{background:#eae7ff!important;color:#4940cf!important;-webkit-text-fill-color:#4940cf!important}
+.auth-modern [hidden]{display:none!important}
+</style>
 <section class="auth auth-modern">
   <div class="auth-card card">
-    <h1>{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
+    <h1 id="auth-heading">{{ 'Регистрация' if mode == 'register' else 'Вход в кабинет' }}</h1>
     <p class="muted auth-lead">Почта или Telegram</p>
     <nav class="auth-tabs"><a class="{{ 'active' if mode == 'login' else '' }}" href="{{ url_for('login') }}">Вход</a><a class="{{ 'active' if mode == 'register' else '' }}" href="{{ url_for('register') }}">Регистрация</a></nav>
     <a class="btn secondary full auth-telegram" href="{{ url_for('telegram_sign_in') }}">Telegram</a>
     <div class="portal-separator">или по почте</div>
-    <form method="post" class="stack auth-form">
-      {% if mode == 'register' %}<label>Имя пользователя<input name="nickname" type="text" minlength="3" maxlength="24" pattern="[A-Za-zА-Яа-яЁё0-9_-]{3,24}" autocomplete="nickname" placeholder="Например, Bogdan" required></label>{% endif %}
+    {% for form_mode in ["login","register"] %}
+    <form method="post" action="{{ url_for(form_mode) }}" data-auth-form="{{ form_mode }}" {% if mode != form_mode %}hidden{% endif %} class="stack auth-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if form_mode == 'register' %}<label>Имя пользователя<input name="nickname" type="text" minlength="3" maxlength="24" pattern="[A-Za-zА-Яа-яЁё0-9_-]{3,24}" autocomplete="nickname" placeholder="Например, Bogdan" required></label>{% endif %}
       <label>Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
-      <label>Пароль<input name="password" type="password" minlength="8" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required></label>
-      {% if mode == 'register' %}<label>Повтори пароль<input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></label>{% endif %}
-      {% if mode == 'register' %}<p class="auth-hint">Для регистрации по email мы отправим код подтверждения.</p>{% endif %}
-      <button class="btn primary full">{{ 'Создать аккаунт' if mode == 'register' else 'Войти' }}</button>
+      <label>Пароль<input name="password" type="password" minlength="8" autocomplete="{{ 'new-password' if form_mode == 'register' else 'current-password' }}" required></label>
+      {% if form_mode == 'register' %}<label>Повтори пароль<input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></label>{% endif %}
+      {% if form_mode == 'register' %}<p class="auth-hint">Для регистрации по email мы отправим код подтверждения.</p>{% endif %}
+      <button class="btn primary full">{{ 'Создать аккаунт' if form_mode == 'register' else 'Войти' }}</button>
     </form>
-    {% if mode == 'login' %}<p class="tiny muted"><a href="{{ url_for('forgot_password') }}">Забыли пароль?</a></p>{% endif %}
-    <p class="tiny muted auth-switch">{% if mode == 'register' %}Уже есть аккаунт? <a href="{{ url_for('login') }}">Войти</a>{% else %}Нет аккаунта? <a href="{{ url_for('register') }}">Зарегистрироваться</a>{% endif %}</p>
+    {% endfor %}
+    <p id="auth-forgot" class="tiny muted" {% if mode != 'login' %}hidden{% endif %}><a href="{{ url_for('forgot_password') }}" style="color:#4940cf!important;text-decoration:none!important">Забыли пароль?</a></p>
   </div>
 </section>
+<script>
+(function(){
+ const tabs=[...document.querySelectorAll('.auth-tabs a')], forms=[...document.querySelectorAll('[data-auth-form]')];
+ function show(mode,push){
+  const register=mode==='register';
+  forms.forEach(f=>f.hidden=f.dataset.authForm!==mode);
+  tabs.forEach((a,i)=>{const active=i===(register?1:0);a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  document.getElementById('auth-heading').textContent=register?'Регистрация':'Вход в кабинет';
+  document.getElementById('auth-forgot').hidden=register;
+  document.title=(register?'Регистрация':'Вход')+' — FlankVPN';
+  if(push)history.pushState({authMode:mode},'',tabs[register?1:0].href);
+ }
+ tabs.forEach((a,i)=>a.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();show(i?'register':'login',true);}));
+ window.addEventListener('popstate',()=>show(location.pathname===new URL(tabs[1].href).pathname?'register':'login',false));
+})();
+</script>
 {% endblock %}
