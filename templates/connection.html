@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Подключение — FlankVPN{% endblock %}
 {% block content %}
+<style>
+html body .download-card details.device-picker {display:block!important;width:100%;min-width:0;}
+html body .download-card details.device-picker .download-cta {display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;width:100%;background:#fff!important;color:#151517!important;-webkit-text-fill-color:#151517!important;border:1px solid #cbcbd5!important;box-shadow:none!important;border-radius:12px;min-height:44px;text-decoration:none;cursor:pointer;}
+.device-picker summary {list-style:none;}
+.device-picker summary::-webkit-details-marker {display:none;}
+.device-picker .device-options {display:grid;gap:8px;margin-top:8px;}
+.device-picker:not([open]) .device-options {display:none;}
+</style>
 <section class="page-hero">
   <div class="eyebrow">FLANKVPN / ПОДКЛЮЧЕНИЕ</div>
   <h1>Подключиться просто<span class="heading-dot">.</span></h1>
@@ -11,24 +19,24 @@
   <div class="download-section-heading">
     <div class="eyebrow">ВЫБЕРИ ПРИЛОЖЕНИЕ</div>
     <h2>Скачать приложение</h2>
-    <p>Выбери клиент и установи его на свой телефон.</p>
+    <p>Выбери клиент и установи его на своё устройство.</p>
   </div>
   <div class="download-grid">
     <article class="download-card">
       <div class="download-card-icon happ-icon"><img src="https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/4a/6f/e2/4a6fe257-11b0-5b12-6084-3b6d50d0925c/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/1200x630wa.png" alt="Логотип HAPP"></div>
       <div class="download-card-copy"><h3>HAPP</h3><p>Клиент для подключения к FlankVPN.</p></div>
-      <div class="download-platforms">
+      <details class="download-platforms device-picker"><summary class="download-cta">Скачать</summary><div class="device-options">
         <a class="download-cta" href="https://apps.apple.com/us/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer">iPhone</a>
         <a class="download-cta" href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" rel="noopener noreferrer">Android</a>
-      </div>
+      <a class="download-cta" href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe" target="_blank" rel="noopener noreferrer">Windows (64-bit)</a></div></details>
     </article>
     <article class="download-card">
       <div class="download-card-icon incy-icon"><img src="https://dl.memuplay.com/new_market/img/llc.itdev.incy.icon.2026-04-02-13-16-02.png" alt="Логотип INCY"></div>
       <div class="download-card-copy"><h3>INCY</h3><p>Альтернативный клиент для подключения к FlankVPN.</p></div>
-      <div class="download-platforms">
+      <details class="download-platforms device-picker"><summary class="download-cta">Скачать</summary><div class="device-options">
         <a class="download-cta" href="https://apps.apple.com/us/app/incy/id6756943388" target="_blank" rel="noopener noreferrer">iPhone</a>
         <a class="download-cta" href="https://play.google.com/store/apps/details?hl=ru&id=llc.itdev.incy" target="_blank" rel="noopener noreferrer">Android</a>
-      </div>
+      </div></details>
     </article>
   </div>
   <p class="download-safety-note">После установки открой приложение и добавь ссылку подписки из личного кабинета FlankVPN.</p>
