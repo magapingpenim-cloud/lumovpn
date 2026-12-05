@@ -2204,14 +2204,20 @@ def provision(o):
  if not sub and c.get("uuid") and os.getenv("H1_SUBSCRIPTION_BASE"): sub=urllib.parse.urljoin(os.getenv("H1_SUBSCRIPTION_BASE").rstrip("/")+"/",c["uuid"])
  if not sub: raise RuntimeError("H1 не вернула sub_url для клиента.")
  user.h1_client_name=name
- # Use the actual current H1 URL, not a stale trial URL.
- canonical=sub.strip()
+ # Preserve the exact URL already issued to the client on renewal.
+ previous=Order.query.filter(Order.user_id==user.id,Order.id!=o.id,Order.status=="active",Order.subscription_url.isnot(None)).order_by(Order.created_at.asc(),Order.id.asc()).first()
+ issued_url=(previous.subscription_url or "").strip() if previous else ""
+ canonical=(user.h1_subscription_url or "").strip() or sub.strip()
+ if issued_url:
+  canonical=issued_url
+ if canonical!=sub.strip():
+  app.logger.info("H1 renewal: retaining issued subscription URL for user %s",user.id)
  user.h1_subscription_url=canonical
  # H1's reported expiry is authoritative; otherwise extend the stored expiry by the paid days.
  calculated_expiry=now+timedelta(days=total_days)
  remote_expiry=extract_subscription_expiry(c)
  user.subscription_expires_at=remote_expiry or calculated_expiry
- o.subscription_url=canonical if "format=" in canonical else canonical+("&" if "?" in canonical else "?")+"format=json"
+ o.subscription_url=issued_url or (canonical if "format=" in canonical else canonical+("&" if "?" in canonical else "?")+"format=json")
  o.status="active"; o.error_message=None; db.session.commit()
  event="Пробная подписка" if o.tariff_key=="trial" else ("Продление подписки" if existing_expiry else "Новая подписка")
  notify_admin_email(event,f"Заказ #{o.id}\nEmail: {o.email}\nТариф: {tariff.get('title',o.tariff_key)}\nСумма: {o.amount} RUB\nСрок до (UTC): {user.subscription_expires_at}","order-"+str(o.id))
