@@ -1563,7 +1563,10 @@ def payment_return(oid):
     metadata=paid_data.get("metadata") or {}
     valid=(paid_data.get("status")=="succeeded" and paid_data.get("paid") is True and amount.get("currency")=="RUB" and round(float(amount.get("value",0)),2)==float(o.amount) and str(metadata.get("order_id",""))==str(o.id))
     if valid and o.status in ("awaiting_payment","awaiting_review","error"):
-     o.status="processing"; db.session.commit()
+     claimed=Order.query.filter(Order.id==oid,Order.status.in_(("awaiting_payment","awaiting_review","error"))).update({Order.status:"processing"},synchronize_session=False)
+     db.session.commit()
+     if claimed!=1: return redirect(url_for("dashboard"))
+     o=db.session.get(Order,oid)
      try:
       provision(o)
       record_promo_redemption(o)
@@ -1675,7 +1678,7 @@ def yookassa_webhook():
  except Exception:
   db.session.rollback()
   o=db.session.get(Order,order_id)
-  if o: o.status="error"; o.error_message="Оплата подтверждена, но выдача подписки не удалась; проверь админку." ; db.session.commit()
+  if o and o.status!="active": o.status="error"; o.error_message="Оплата подтверждена, но выдача подписки не удалась; проверь админку." ; db.session.commit()
   app.logger.exception("Paid order %s could not be provisioned",order_id)
   return {"error":"subscription provisioning failed"},500
 @app.route("/payment-sbp-qr.png")
@@ -2189,7 +2192,7 @@ def provision(o):
  total_days=days+remaining_days
  name=(user.h1_client_name or "").strip()
  if name:
-  r=requests.patch(base+"/edit",headers=h,json={"name":name,"days":total_days,"traffic_limit_gb":traffic_limit_gb,"device_limit":device_limit},timeout=25)
+  r=requests.patch(base+"/edit",headers=h,json={"name":name,"days":days,"traffic_limit_gb":traffic_limit_gb,"device_limit":device_limit},timeout=25)
   r.raise_for_status(); d=r.json()
   if d.get("ok") is False: raise RuntimeError(str(d))
  else:
@@ -2201,22 +2204,14 @@ def provision(o):
  if not sub and c.get("uuid") and os.getenv("H1_SUBSCRIPTION_BASE"): sub=urllib.parse.urljoin(os.getenv("H1_SUBSCRIPTION_BASE").rstrip("/")+"/",c["uuid"])
  if not sub: raise RuntimeError("H1 не вернула sub_url для клиента.")
  user.h1_client_name=name
- # Keep one canonical subscription URL per account, even if H1 returns a new URL after edit.
- canonical=(user.h1_subscription_url or "").strip()
- if not canonical:
-  previous=Order.query.filter_by(user_id=user.id,status="active").filter(
-   Order.subscription_url.isnot(None)
-  ).order_by(Order.created_at.desc()).first()
-  if previous and previous.subscription_url:
-   canonical=previous.subscription_url.strip().replace("&format=json","").replace("?format=json","")
- if not canonical:
-  canonical=sub.strip()
+ # Use the actual current H1 URL, not a stale trial URL.
+ canonical=sub.strip()
  user.h1_subscription_url=canonical
  # H1's reported expiry is authoritative; otherwise extend the stored expiry by the paid days.
  calculated_expiry=now+timedelta(days=total_days)
  remote_expiry=extract_subscription_expiry(c)
  user.subscription_expires_at=remote_expiry or calculated_expiry
- o.subscription_url=canonical+("&" if "?" in canonical else "?")+"format=json"
+ o.subscription_url=canonical if "format=" in canonical else canonical+("&" if "?" in canonical else "?")+"format=json"
  o.status="active"; o.error_message=None; db.session.commit()
  event="Пробная подписка" if o.tariff_key=="trial" else ("Продление подписки" if existing_expiry else "Новая подписка")
  notify_admin_email(event,f"Заказ #{o.id}\nEmail: {o.email}\nТариф: {tariff.get('title',o.tariff_key)}\nСумма: {o.amount} RUB\nСрок до (UTC): {user.subscription_expires_at}","order-"+str(o.id))
