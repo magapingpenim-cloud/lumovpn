@@ -2176,6 +2176,31 @@ def subscription_reminders():
    app.logger.exception("Subscription reminder processing failed for user %s",user.id)
  return {"ok":True,"checked":len(users),"email_sent":sent_email,"telegram_sent":sent_telegram,"skipped":skipped},200
 
+@app.route("/sub/<token>",methods=["GET"])
+def public_subscription(token):
+ if len(token)!=43 or any(ch not in string.ascii_letters+string.digits+"-_" for ch in token): abort(404)
+ public_url="https://flankvpn.ru/sub/"+token
+ order=Order.query.filter_by(subscription_url=public_url,status="active").order_by(Order.id.desc()).first()
+ if not order: abort(404)
+ user=db.session.get(User,order.user_id)
+ upstream=(user.h1_subscription_url or "").strip() if user else ""
+ parsed=urllib.parse.urlsplit(upstream)
+ if parsed.scheme!="https" or not parsed.hostname or parsed.hostname=="flankvpn.ru" or parsed.username or parsed.password: abort(502)
+ if "format=" not in upstream: upstream+=("&" if "?" in upstream else "?")+"format=json"
+ try:
+  with requests.get(upstream,headers={"User-Agent":request.headers.get("User-Agent","FlankVPN"),"Accept":request.headers.get("Accept","*/*")},timeout=(5,20),stream=True,allow_redirects=False) as remote:
+   if remote.status_code!=200: abort(502)
+   chunks=[]; size=0
+   for chunk in remote.iter_content(65536):
+    size+=len(chunk)
+    if size>4*1024*1024: abort(502)
+    chunks.append(chunk)
+   headers={k:v for k,v in remote.headers.items() if k.lower() in ("content-type","subscription-userinfo","profile-title","profile-update-interval","content-disposition","announce","announce-url")}
+ except requests.RequestException:
+  abort(502)
+ headers.update({"profile-title":"FlankVPN","profile-web-page-url":"https://flankvpn.ru","support-url":"https://t.me/flankvpn_bot","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
+ return app.response_class(b"".join(chunks),headers=headers)
+
 def provision(o):
  base=os.getenv("H1_API_BASE","").rstrip("/"); token=os.getenv("H1_API_TOKEN","")
  if not base or not token: raise RuntimeError("Настройте H1_API_BASE и H1_API_TOKEN в переменных окружения.")
@@ -2207,17 +2232,21 @@ def provision(o):
  # Preserve the exact URL already issued to the client on renewal.
  previous=Order.query.filter(Order.user_id==user.id,Order.id!=o.id,Order.status=="active",Order.subscription_url.isnot(None)).order_by(Order.created_at.asc(),Order.id.asc()).first()
  issued_url=(previous.subscription_url or "").strip() if previous else ""
+ # New subscriptions use a stable public proxy URL; legacy URLs remain unchanged.
+ proxy_prefix="https://flankvpn.ru/sub/"
+ proxied=issued_url.startswith(proxy_prefix)
+ new_proxy=not issued_url and not user.h1_subscription_url and not existing_expiry
  canonical=(user.h1_subscription_url or "").strip() or sub.strip()
- if issued_url:
+ if proxied or not issued_url and not user.h1_subscription_url:
+  canonical=sub.strip()
+ elif issued_url:
   canonical=issued_url
- if canonical!=sub.strip():
-  app.logger.info("H1 renewal: retaining issued subscription URL for user %s",user.id)
  user.h1_subscription_url=canonical
  # H1's reported expiry is authoritative; otherwise extend the stored expiry by the paid days.
  calculated_expiry=now+timedelta(days=total_days)
  remote_expiry=extract_subscription_expiry(c)
  user.subscription_expires_at=remote_expiry or calculated_expiry
- o.subscription_url=issued_url or (canonical if "format=" in canonical else canonical+("&" if "?" in canonical else "?")+"format=json")
+ o.subscription_url=issued_url or (proxy_prefix+secrets.token_urlsafe(32) if new_proxy else (canonical if "format=" in canonical else canonical+("&" if "?" in canonical else "?")+"format=json"))
  o.status="active"; o.error_message=None; db.session.commit()
  event="Пробная подписка" if o.tariff_key=="trial" else ("Продление подписки" if existing_expiry else "Новая подписка")
  notify_admin_email(event,f"Заказ #{o.id}\nEmail: {o.email}\nТариф: {tariff.get('title',o.tariff_key)}\nСумма: {o.amount} RUB\nСрок до (UTC): {user.subscription_expires_at}","order-"+str(o.id))
