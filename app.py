@@ -2183,6 +2183,16 @@ def public_subscription(token):
  order=Order.query.filter_by(subscription_url=public_url,status="active").order_by(Order.id.desc()).first()
  if not order: abort(404)
  user=db.session.get(User,order.user_id)
+ if not user: abort(404)
+ expiry=user.subscription_expires_at
+ if expiry and expiry<=datetime.utcnow():
+  # Informational entries only: loopback endpoints cannot reach a VPN server.
+  import base64
+  labels=["Подписка закончилась","Продлить: flankvpn.ru","Поддержка: @flankvpn_bot"]
+  entries=["vless://00000000-0000-4000-8000-000000000000@127.0.0.1:1?encryption=none&security=none&type=tcp#"+urllib.parse.quote(label,safe="") for label in labels]
+  body=base64.b64encode("\n".join(entries).encode("utf-8"))
+  notice=base64.b64encode("Подписка закончилась. Продлите её на flankvpn.ru.".encode("utf-8")).decode("ascii")
+  return app.response_class(body,mimetype="text/plain",headers={"profile-title":"FlankVPN","profile-web-page-url":"https://flankvpn.ru","support-url":"https://t.me/flankvpn_bot","profile-update-interval":"1","subscription-userinfo":"upload=0; download=0; total=0; expire="+str(int((expiry-datetime(1970,1,1)).total_seconds())),"announce":"base64:"+notice,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
  upstream=(user.h1_subscription_url or "").strip() if user else ""
  parsed=urllib.parse.urlsplit(upstream)
  if parsed.scheme!="https" or not parsed.hostname or parsed.hostname=="flankvpn.ru" or parsed.username or parsed.password: abort(502)
