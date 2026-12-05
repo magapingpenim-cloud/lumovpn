@@ -2184,6 +2184,9 @@ def public_subscription(token):
  if not order: abort(404)
  user=db.session.get(User,order.user_id)
  if not user: abort(404)
+ import base64
+ def encoded(value): return "base64:"+base64.b64encode(value.encode("utf-8")).decode("ascii")
+ metadata={"profile-title":"FlankVPN","profile-description":encoded("FlankVPN — быстрый интернет. Управление подпиской на flankvpn.ru. Поддержка в Telegram."),"profile-web-page-url":"https://flankvpn.ru","homepage":"https://flankvpn.ru","support-url":"https://t.me/flankvpn_bot","profile-update-interval":"1","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}
  expiry=user.subscription_expires_at
  if expiry and expiry<=datetime.utcnow():
   # Informational entries only: loopback endpoints cannot reach a VPN server.
@@ -2192,13 +2195,17 @@ def public_subscription(token):
   entries=["vless://00000000-0000-4000-8000-000000000000@127.0.0.1:1?encryption=none&security=none&type=tcp#"+urllib.parse.quote(label,safe="") for label in labels]
   body=base64.b64encode("\n".join(entries).encode("utf-8"))
   notice=base64.b64encode("Подписка закончилась. Продлите её на flankvpn.ru.".encode("utf-8")).decode("ascii")
-  return app.response_class(body,mimetype="text/plain",headers={"profile-title":"FlankVPN","profile-web-page-url":"https://flankvpn.ru","support-url":"https://t.me/flankvpn_bot","profile-update-interval":"1","subscription-userinfo":"upload=0; download=0; total=0; expire="+str(int((expiry-datetime(1970,1,1)).total_seconds())),"announce":"base64:"+notice,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
+  return app.response_class(body,mimetype="text/plain",headers={**metadata,"subscription-userinfo":"upload=0; download=0; total=0; expire="+str(int((expiry-datetime(1970,1,1)).total_seconds())),"announce":"base64:"+notice,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
  upstream=(user.h1_subscription_url or "").strip() if user else ""
  parsed=urllib.parse.urlsplit(upstream)
  if parsed.scheme!="https" or not parsed.hostname or parsed.hostname=="flankvpn.ru" or parsed.username or parsed.password: abort(502)
+ # Preserve upstream format and forward client/device negotiation headers.
+ forwarded={k:v for k,v in request.headers.items() if k.lower() in ("user-agent","accept","accept-language","x-app-version","x-device-locale","x-client","x-hwid","x-device-id","x-device-os","x-ver-os","x-device-model")}
+ forwarded.setdefault("User-Agent","FlankVPN")
+ forwarded.setdefault("Accept","*/*")
  if "format=" not in upstream: upstream+=("&" if "?" in upstream else "?")+"format=json"
  try:
-  with requests.get(upstream,headers={"User-Agent":request.headers.get("User-Agent","FlankVPN"),"Accept":request.headers.get("Accept","*/*")},timeout=(5,20),stream=True,allow_redirects=False) as remote:
+  with requests.get(upstream,headers=forwarded,timeout=(5,20),stream=True,allow_redirects=False) as remote:
    if remote.status_code!=200: abort(502)
    chunks=[]; size=0
    for chunk in remote.iter_content(65536):
@@ -2208,7 +2215,11 @@ def public_subscription(token):
    headers={k:v for k,v in remote.headers.items() if k.lower() in ("content-type","subscription-userinfo","profile-title","profile-update-interval","content-disposition","announce","announce-url")}
  except requests.RequestException:
   abort(502)
- headers.update({"profile-title":"FlankVPN","profile-web-page-url":"https://flankvpn.ru","support-url":"https://t.me/flankvpn_bot","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
+ headers={k:v for k,v in headers.items() if k.lower() not in metadata and k.lower() not in ("announce","announce-url")}
+ headers.update(metadata)
+ if expiry and expiry-datetime.utcnow()<timedelta(days=1):
+  headers["announce"]=encoded("Подписка закончится менее чем через сутки. Продлите её на flankvpn.ru.")
+  headers["announce-url"]="https://flankvpn.ru"
  return app.response_class(b"".join(chunks),headers=headers)
 
 def provision(o):
