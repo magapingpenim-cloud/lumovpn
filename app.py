@@ -1109,6 +1109,16 @@ def process_telegram_update(update,token):
     json={"callback_query_id":callback_id,"text":text_out[:180]},timeout=8).raise_for_status()
   except Exception:
    app.logger.exception("Telegram callback acknowledgement failed")
+ previous_menu_id=message.get("message_id") if callback else None
+ def remove_previous_menu():
+  nonlocal previous_menu_id
+  if not previous_menu_id: return
+  try:
+   response=requests.post("https://api.telegram.org/bot"+token+"/deleteMessage",json={"chat_id":chat_id,"message_id":previous_menu_id},timeout=(3,5))
+   response.raise_for_status()
+   if response.json().get("ok"): previous_menu_id=None
+  except Exception:
+   app.logger.warning("Telegram previous menu could not be deleted")
  def send(text_out,keyboard=True,inline=None,html=False):
   payload={"chat_id":chat_id,"text":text_out,"disable_web_page_preview":True}
   if html: payload["parse_mode"]="HTML"
@@ -1121,6 +1131,7 @@ def process_telegram_update(update,token):
    resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=(3,8))
    resp.raise_for_status()
    if not resp.json().get("ok"): raise RuntimeError("Telegram sendMessage returned ok=false")
+   remove_previous_menu()
    app.logger.warning("Telegram reply update=%s processing=%.2fs api=%.2fs",update.get("update_id"),started-received_at,time.monotonic()-started)
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
@@ -1137,6 +1148,7 @@ def process_telegram_update(update,token):
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
     response.raise_for_status()
     if not response.json().get("ok"): raise RuntimeError("sendPhoto failed")
+    remove_previous_menu()
   except Exception as exc:
    app.logger.warning("Telegram welcome photo failed: %s",type(exc).__name__)
    send(caption,keyboard=False,inline=buttons)
