@@ -1115,7 +1115,7 @@ def process_telegram_update(update,token):
   if inline is not None:
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
-   payload["reply_markup"]={"keyboard":[[{"text":"👤 Личный кабинет"}]],"resize_keyboard":True,"is_persistent":True}
+   payload["reply_markup"]={"remove_keyboard":True}
   started=time.monotonic()
   try:
    resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=(3,8))
@@ -1129,16 +1129,12 @@ def process_telegram_update(update,token):
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
-  send("🐱 Добро пожаловать в FlankVPN!\n\nПодключи VPN за одну минуту. Первые 10 дней бесплатно, без карты и регистрации.\n\nКнопка «Личный кабинет» всегда внизу экрана.",keyboard=True)
-  send("🎁 10 дней бесплатно\n\n1. Получи персональную подписку.\n2. Установи INCY или Happ.\n3. Добавь ссылку, выбери сервер и подключись.",keyboard=False,inline=[[{"text":"🎁 Получить 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"💬 Поддержка","callback_data":"support_info"}]])
+  send("Добро пожаловать в FlankVPN! 🐱\n\n∞ Безлимитный трафик.\n🚀 Высокая скорость и удобное подключение.\n📱 До 3 устройств на одной подписке.\n🔐 Защищённое соединение.\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.",keyboard=False,inline=main_buttons())
  def send_access(order,title):
   from html import escape
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  user=db.session.get(User,order.user_id)
-  expiry=user.subscription_expires_at if user else None
-  until=("\nДействует до: "+(expiry+timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")+" МСК") if expiry else ""
-  send(escape(title)+escape(until)+"\n\n<b>1. Установи приложение</b>\nВыбери INCY или Happ для своего устройства.\n\n<b>2. Добавь подписку</b>\nНажми на ссылку, чтобы скопировать:\n<code>"+escape(str(order.subscription_url))+"</code>\nВ приложении нажми + и добавь из буфера обмена.\n\n<b>3. Подключись</b>\nВыбери сервер и включи VPN.\n\nПри продлении повторно добавлять ссылку не нужно.",keyboard=False,inline=[[{"text":"📱 iPhone / Android","callback_data":"device_mobile"},{"text":"💻 Windows / Mac","callback_data":"device_pc"}],[{"text":"📺 Телевизор","callback_data":"device_tv"},{"text":"❓ Не работает","callback_data":"support_info"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"}]],html=True)
+  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Happ или INCY.\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=back_buttons(),html=True)
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1183,13 +1179,6 @@ def process_telegram_update(update,token):
   except Exception:
    app.logger.warning("Telegram visitor tracking failed")
  # Static informational screens never require a database or provider request.
- if callback_data in ("device_mobile","device_pc","device_tv"):
-  guides={"device_mobile":"📱 iPhone / Android\nУстанови INCY или Happ из магазина приложений. Скопируй ссылку из личного кабинета и добавь её через +.","device_pc":"💻 Windows / Mac\nУстанови совместимую версию Happ или INCY, если доступна для твоей ОС. Добавь ссылку из личного кабинета.","device_tv":"📺 Телевизор\nВ Happ открой меню подписки и выбери перенос на ТВ, если функция доступна на твоём устройстве."}
-  send(guides[callback_data],keyboard=False,inline=back_buttons())
-  answer_callback()
-  return {"ok":True}
- if text_in=="👤 Личный кабинет":
-  callback_data="my_subscription"
  if callback_data=="support_info":
   send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.",keyboard=False,inline=back_buttons())
   answer_callback()
@@ -2411,7 +2400,7 @@ def telegram_startup_setup():
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
   ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4}),
-  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\nПодключение за одну минуту. 10 дней бесплатно, без карты и регистрации. Нажми Start, чтобы получить подписку."}),
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней бесплатно, безлимитный трафик и до 3 устройств. Подключение через Happ или INCY. Нажми Start, чтобы начать."}),
   ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней бесплатно. Безлимитный трафик, до 3 устройств."})
  ]
  for attempt in range(5):
