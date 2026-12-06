@@ -1129,7 +1129,17 @@ def process_telegram_update(update,token):
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
-  send("Добро пожаловать в FlankVPN! 🐱\n\n∞ Безлимитный трафик.\n🚀 Высокая скорость и удобное подключение.\n📱 До 3 устройств на одной подписке.\n🔐 Защищённое соединение.\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.",keyboard=False,inline=main_buttons())
+  import json
+  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
+  buttons=[[{"text":"🎁 Получить 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  try:
+   with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
+    response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
+    response.raise_for_status()
+    if not response.json().get("ok"): raise RuntimeError("sendPhoto failed")
+  except Exception as exc:
+   app.logger.warning("Telegram welcome photo failed: %s",type(exc).__name__)
+   send(caption,keyboard=False,inline=buttons)
  def send_access(order,title):
   from html import escape
   if not order or not order.subscription_url:
