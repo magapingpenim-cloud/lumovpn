@@ -2218,9 +2218,33 @@ def public_subscription(token):
   body=base64.b64encode("\n".join(entries).encode("utf-8"))
   notice=base64.b64encode("Подписка закончилась. Продлите её на flankvpn.ru.".encode("utf-8")).decode("ascii")
   return app.response_class(body,mimetype="text/plain",headers={**metadata,"subscription-userinfo":"upload=0; download=0; total=0; expire="+str(int((expiry-datetime(1970,1,1)).total_seconds())),"announce":"base64:"+notice,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"})
- upstream=(user.h1_subscription_url or "").strip() if user else ""
- parsed=urllib.parse.urlsplit(upstream)
- if parsed.scheme!="https" or not parsed.hostname or parsed.hostname=="flankvpn.ru" or parsed.username or parsed.password: abort(502)
+ # Resolve the current provider subscription without changing the public client URL.
+ def valid_upstream(value):
+  try:
+   parsed=urllib.parse.urlsplit(value)
+   return bool(parsed.scheme=="https" and parsed.hostname and parsed.hostname.rstrip(".").lower()!="flankvpn.ru" and not parsed.username and not parsed.password and not parsed.fragment and (parsed.port is None or 0<parsed.port<=65535))
+  except (ValueError,TypeError):
+   return False
+ upstream=(user.h1_subscription_url or "").strip()
+ base=os.getenv("H1_API_BASE","").rstrip("/")
+ api_token=os.getenv("H1_API_TOKEN","")
+ if base and api_token and user.h1_client_name:
+  try:
+   with requests.get(base+"/info",headers={"Authorization":"Bearer "+api_token},params={"name":user.h1_client_name},timeout=(3,5),allow_redirects=False) as info:
+    if info.status_code==200:
+     data=info.json()
+     client=data.get("client",data) if isinstance(data,dict) else {}
+     if isinstance(client,dict):
+      current=client.get("sub_url") or client.get("subscription_url")
+      if not current and client.get("uuid") and os.getenv("H1_SUBSCRIPTION_BASE"):
+       current=urllib.parse.urljoin(os.getenv("H1_SUBSCRIPTION_BASE").rstrip("/")+"/",str(client["uuid"]))
+      if isinstance(current,str) and valid_upstream(current.strip()):
+       upstream=current.strip()
+  except (requests.RequestException,ValueError,TypeError):
+   app.logger.warning("Provider subscription lookup failed for user %s",user.id)
+ if not valid_upstream(upstream):
+  app.logger.warning("Invalid provider subscription address for user %s",user.id)
+  abort(502)
  # Preserve upstream format and forward client/device negotiation headers.
  forwarded={k:v for k,v in request.headers.items() if k.lower() in ("user-agent","accept","accept-language","x-app-version","x-device-locale","x-client","x-hwid","x-device-id","x-device-os","x-ver-os","x-device-model")}
  forwarded.setdefault("User-Agent","FlankVPN")
@@ -2235,7 +2259,14 @@ def public_subscription(token):
     if size>4*1024*1024: abort(502)
     chunks.append(chunk)
    headers={k:v for k,v in remote.headers.items() if k.lower() in ("content-type","subscription-userinfo","profile-title","profile-update-interval","content-disposition","announce","announce-url")}
+ except requests.exceptions.SSLError:
+  app.logger.warning("Provider subscription TLS failure for user %s",user.id)
+  abort(502)
+ except requests.exceptions.ConnectionError:
+  app.logger.warning("Provider subscription DNS or connection failure for user %s",user.id)
+  abort(502)
  except requests.RequestException:
+  app.logger.warning("Provider subscription request failed for user %s",user.id)
   abort(502)
  headers={k:v for k,v in headers.items() if k.lower() not in metadata and k.lower() not in ("announce","announce-url")}
  headers.update(metadata)
