@@ -1302,7 +1302,11 @@ def process_telegram_update(update,token):
     send("Действующей подписки нет.",keyboard=False,inline=main_buttons())
    else:
     order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.subscription_url.isnot(None)).order_by(Order.created_at.desc()).first()
-    send_access(order,"🔐 Твоя подписка активна до "+user.subscription_expires_at.strftime("%d.%m.%Y"))
+    remaining=max(1,int(((user.subscription_expires_at-datetime.utcnow()).total_seconds()+59)//60))
+    days,minutes=divmod(remaining,1440)
+    hours,minutes=divmod(minutes,60)
+    kind="Пробный период" if order and order.tariff_key=="trial" else "Платная подписка"
+    send_access(order,f"🟢 Активная подписка\n{kind}\nОсталось: {days} дн. {hours} ч. {minutes} мин.\nДействует до {(user.subscription_expires_at+timedelta(hours=3)).strftime('%d.%m.%Y %H:%M')} (МСК)")
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
@@ -2114,7 +2118,10 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
  if not token or not chat_id: return False
  date_msk=(expiry+timedelta(hours=3)).strftime("%d.%m.%Y, %H:%M")
  titles={7:"🐱 Котик напоминает о подписке",5:"🐾 Осталось 5 дней",3:"🐱 Котик начинает переживать",1:"⏳ Остались сутки",-3:"🐱 Котик волнуется: осталось 3 часа",-1:"⚠️ Остался всего час!"}
- if days_left in titles or days_left>0:
+ if -124<=days_left<=-101:
+  hours=-days_left-100
+  message=f"⏳ <b>Твой пробный период FlankVPN заканчивается!</b>\n\nОсталось менее {hours} ч. До {date_msk} (МСК).\n\nЧтобы интернет продолжал работать без перерыва, выбери подходящий тариф и продли доступ. Повторно подключать VPN не нужно."
+ elif days_left in titles or days_left>0:
   message=f"<b>{titles.get(days_left,'🐱 Котик напоминает о подписке')}</b>\n\nТвой доступ к FlankVPN закончится {date_msk} (МСК).\n\nПродли подписку, чтобы оставаться на связи без перерывов."
  else:
   message=f"😿 <b>Котик ждёт твоего возвращения!</b>\n\nПодписка FlankVPN закончилась {date_msk} (МСК).\n\nПродли её, чтобы снова подключиться."
@@ -2553,6 +2560,9 @@ def telegram_subscription_notice_worker():
       remaining=(expiry-now).total_seconds()
       stage=next((s for s,limit in [(0,0),(-1,3600),(-3,10800),(1,86400),(3,259200),(5,432000),(7,604800)] if remaining<=limit),None)
       if stage is None: continue
+      latest=Order.query.filter_by(user_id=user.id,status="active").order_by(Order.created_at.desc(),Order.id.desc()).first()
+      if latest and latest.tariff_key=="trial" and 0<remaining<=86400:
+       stage=-100-max(1,min(24,int((remaining+3599)//3600)))
       linked=TelegramAccount.query.filter_by(user_id=user.id).first()
       chat_id=linked.telegram_id if linked else None
       if not chat_id:
