@@ -1136,13 +1136,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 Попробовать 10 дней","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 Попробовать 10 дней","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons=[[{"text":"🎁 Получить 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
@@ -1156,7 +1156,7 @@ def process_telegram_update(update,token):
   from html import escape
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Happ или INCY.\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=back_buttons(),html=True)
+  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Happ или INCY.\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=[[{"text":"📱 Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1307,6 +1307,50 @@ def process_telegram_update(update,token):
     hours,minutes=divmod(minutes,60)
     kind="Пробный период" if order and order.tariff_key=="trial" else "Платная подписка"
     send_access(order,f"🟢 Активная подписка\n{kind}\nОсталось: {days} дн. {hours} ч. {minutes} мин.\nДействует до {(user.subscription_expires_at+timedelta(hours=3)).strftime('%d.%m.%Y %H:%M')} (МСК)")
+  elif callback_data in ("my_devices","devices_reset","devices_reset_confirm"):
+   if chat.get("type")!="private": return {"ok":True}
+   user=bot_user()
+   if not user or not user.h1_client_name:
+    send("У тебя пока нет подключённой подписки.",keyboard=False,inline=back_buttons())
+    return {"ok":True}
+   base=os.getenv("H1_API_BASE","").rstrip("/")
+   api_token=os.getenv("H1_API_TOKEN","").strip()
+   if not base or not api_token:
+    send("Управление устройствами временно недоступно.",keyboard=False,inline=back_buttons())
+    return {"ok":True}
+   try:
+    headers={"Authorization":"Bearer "+api_token}
+    if callback_data=="devices_reset":
+     send("Сбросить все привязки устройств? Подписка и её срок сохранятся. Устройства смогут зарегистрироваться повторно при обновлении подписки. Это не гарантирует остановку уже открытых VPN-соединений.",keyboard=False,inline=[[{"text":"Подтвердить сброс","callback_data":"devices_reset_confirm"}],[{"text":"Отмена","callback_data":"my_devices"}]])
+     return {"ok":True}
+    if callback_data=="devices_reset_confirm":
+     response=requests.patch(base+"/clients/"+urllib.parse.quote(user.h1_client_name,safe="")+"/reset-devices",headers=headers,json={},timeout=(3,10),allow_redirects=False)
+     if response.status_code!=200 or response.json().get("ok") is not True: raise RuntimeError("device reset failed")
+    response=requests.get(base+"/info",headers=headers,params={"name":user.h1_client_name},timeout=(3,10),allow_redirects=False)
+    if response.status_code!=200: raise RuntimeError("device lookup failed")
+    payload=response.json()
+    client=payload.get("client",payload)
+    devices=client.get("devices")
+    if not isinstance(devices,list): raise RuntimeError("device list unavailable")
+    limit=int(client.get("device_limit") or 0)
+    lines=["📱 Мои устройства",f"Зарегистрировано: {len(devices)} / {limit if limit else 'без лимита'}"]
+    if callback_data=="devices_reset_confirm": lines.append("Сброс привязок выполнен.")
+    for i,device in enumerate(devices[:20],1):
+     if not isinstance(device,dict): continue
+     agent=str(device.get("user_agent") or "")
+     platform=next((label for marker,label in (("iphone","iPhone"),("ipad","iPad"),("android","Android"),("windows","Windows"),("mac","Mac"),("linux","Linux")) if marker in agent.lower()),"Устройство")
+     seen=device.get("last_seen")
+     try: last=datetime.utcfromtimestamp(float(seen)).strftime("%d.%m.%Y %H:%M UTC")
+     except (ValueError,TypeError,OverflowError,OSError): last="неизвестно"
+     lines.append(f"{i}. {platform}\nПоследнее обновление: {last}")
+    if not devices: lines.append("Нет зарегистрированных устройств.")
+    buttons=[[{"text":"Обновить список","callback_data":"my_devices"}]]
+    if devices: buttons.append([{"text":"Сбросить все привязки","callback_data":"devices_reset"}])
+    buttons.extend(back_buttons())
+    send("\n\n".join(lines),keyboard=False,inline=buttons)
+   except Exception as exc:
+    app.logger.warning("Telegram device management failed: %s",type(exc).__name__)
+    send("Не удалось получить или изменить устройства. Попробуй позже или обратись в поддержку.",keyboard=False,inline=[[{"text":"Повторить","callback_data":"my_devices"}],*back_buttons()])
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
