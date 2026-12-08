@@ -2099,8 +2099,17 @@ def send_subscription_notice_email(user, expiry, days_left):
  if not api_key or not sender or not user.email or user.email.endswith("@telegram.flankvpn.local"):
   app.logger.warning("Subscription notice email skipped: check Resend settings and customer email for user %s",user.id)
   return False
- expired=days_left<=0
- if expired:
+ hourly=-124<=days_left<=-101
+ expired=days_left==0
+ if hourly:
+  hours=-days_left-100
+  subject=f"FlankVPN — до окончания подписки менее {hours} ч."
+  headline=f"Осталось менее {hours} ч."
+  detail=f"Твоя подписка FlankVPN заканчивается {(expiry+timedelta(hours=3)).strftime('%d.%m.%Y %H:%M')} (МСК)."
+  status="Подписка скоро закончится"
+  remaining=f"Менее {hours} ч."
+  action_label="Продлить подписку"
+ elif expired:
   subject="FlankVPN — подписка закончилась"
   headline="Подписка истекла"
   detail=f"Срок действия твоей подписки закончился {expiry.strftime('%d.%m.%Y')}."
@@ -2164,7 +2173,7 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
  titles={7:"🐱 Котик напоминает о подписке",5:"🐾 Осталось 5 дней",3:"🐱 Котик начинает переживать",1:"⏳ Остались сутки",-3:"🐱 Котик волнуется: осталось 3 часа",-1:"⚠️ Остался всего час!"}
  if -124<=days_left<=-101:
   hours=-days_left-100
-  message=f"⏳ <b>Твой пробный период FlankVPN заканчивается!</b>\n\nОсталось менее {hours} ч. До {date_msk} (МСК).\n\nЧтобы интернет продолжал работать без перерыва, выбери подходящий тариф и продли доступ. Повторно подключать VPN не нужно."
+  message=f"⏳ <b>Твоя подписка FlankVPN заканчивается!</b>\n\nОсталось менее {hours} ч. До {date_msk} (МСК).\n\nЧтобы интернет продолжал работать без перерыва, выбери подходящий тариф и продли доступ. Повторно подключать VPN не нужно."
  elif days_left in titles or days_left>0:
   message=f"<b>{titles.get(days_left,'🐱 Котик напоминает о подписке')}</b>\n\nТвой доступ к FlankVPN закончится {date_msk} (МСК).\n\nПродли подписку, чтобы оставаться на связи без перерывов."
  else:
@@ -2224,11 +2233,14 @@ def subscription_reminders():
    if not expiry:
     skipped+=1
     continue
+   remaining=(expiry-datetime.utcnow()).total_seconds()
+   # Final-day and expiry notices are owned by the minute worker.
+   if remaining<=86400:
+    db.session.commit()
+    continue
    days_left=(expiry.date()-today).days
-   # Send a separate notice at 3, 2, 1 days, and once the subscription has expired.
-   if days_left not in (3,2,1) and expiry<=datetime.utcnow():
-    days_left=0
-   elif days_left not in (3,2,1):
+   if days_left not in (3,2,1):
+    db.session.commit()
     skipped+=1
     continue
    expiry_key=expiry.date().isoformat()
@@ -2604,20 +2616,24 @@ def telegram_subscription_notice_worker():
       remaining=(expiry-now).total_seconds()
       stage=next((s for s,limit in [(0,0),(-1,3600),(-3,10800),(1,86400),(3,259200),(5,432000),(7,604800)] if remaining<=limit),None)
       if stage is None: continue
-      latest=Order.query.filter_by(user_id=user.id,status="active").order_by(Order.created_at.desc(),Order.id.desc()).first()
-      if latest and latest.tariff_key=="trial" and 0<remaining<=86400:
-       stage=-100-max(1,min(24,int((remaining+3599)//3600)))
+      if 0<remaining<=86400:
+       stage=-100-max(1,min(24,int((remaining+3599.999999)//3600)))
       linked=TelegramAccount.query.filter_by(user_id=user.id).first()
       chat_id=linked.telegram_id if linked else None
       if not chat_id:
        order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.telegram_id.isnot(None)).order_by(Order.created_at.desc()).first()
        chat_id=order.telegram_id if order else None
-      if not chat_id: continue
       key=expiry.date().isoformat()
-      if SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram").first(): continue
-      if send_subscription_notice_telegram(chat_id,user,expiry,stage):
-       db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram"))
-       db.session.commit()
+      if user.email and not user.email.endswith("@telegram.flankvpn.local") and not SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="email").first():
+       if send_subscription_notice_email(user,expiry,stage):
+        db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="email"))
+        db.session.commit()
+      db.session.refresh(user)
+      if user.subscription_expires_at!=expiry: continue
+      if chat_id and not SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram").first():
+       if send_subscription_notice_telegram(chat_id,user,expiry,stage):
+        db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram"))
+        db.session.commit()
      except Exception as exc:
       db.session.rollback()
       app.logger.warning("Three-hour Telegram notice failed: %s",type(exc).__name__)
