@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Генератор подписок — FlankVPN{% endblock %}
+{% block content %}
+<section class="pagetitle"><div class="eyebrow">FLANKVPN ADMIN</div><h1>Генератор подписок</h1><p>Создай отдельную подписку без оплаты, с собственным сроком и лимитом устройств.</p><a class="btn secondary" href="{{ url_for('admin_support') }}">Назад в админку</a></section>
+<section class="order">
+<form method="post" action="{{ url_for('admin_generate_subscription') }}" onsubmit="if(this.dataset.busy)return false;this.dataset.busy='1';this.querySelector('button').disabled=true;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="nonce" value="{{ nonce }}">
+<p><label for="days">Количество дней</label></p><input id="days" name="days" type="number" min="1" max="36500" step="1" value="30" required>
+<p><label for="devices">Количество устройств</label></p><input id="devices" name="devices" type="number" min="1" max="2147483647" step="1" value="5" required>
+<p><button class="btn primary" type="submit">Сгенерировать подписку</button></p>
+</form></section>
+<h2>Созданные подписки</h2>
+{% for o in orders %}
+<article class="order"><strong>#{{ o.id }} · {{ o.requested_days }} дн. · {{ o.requested_devices }} устройств</strong><p>{{ {'active':'Создана','processing':'Создаётся','error':'Ошибка выдачи'}.get(o.status,o.status) }} · {{ o.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</p>
+{% if o.status=='active' and o.subscription_url %}<img width="160" height="160" src="{{ url_for('admin_generated_qr',oid=o.id) }}" alt="QR подписки"><p><input id="link-{{ o.id }}" readonly value="{{ o.subscription_url }}" style="width:100%;box-sizing:border-box"></p><button class="btn secondary" type="button" data-copy-id="link-{{ o.id }}">Скопировать ссылку</button>{% elif o.error_message %}<p>{{ o.error_message }}</p>{% endif %}</article>
+{% else %}<p>Подписок пока нет.</p>{% endfor %}
+<script>document.querySelectorAll('[data-copy-id]').forEach(b=>b.addEventListener('click',async()=>{const el=document.getElementById(b.dataset.copyId);try{await navigator.clipboard.writeText(el.value);b.textContent='Скопировано';}catch(e){el.select();}}));</script>
+{% endblock %}

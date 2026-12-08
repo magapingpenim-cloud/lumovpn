@@ -2040,6 +2040,57 @@ def admin_login():
 def admin_orders():
  if not is_admin(): return redirect(url_for("admin_login"))
  return redirect(url_for("admin_support"))
+@app.route("/admin/subscriptions",methods=["GET","POST"])
+@limiter.limit("10 per minute",methods=["POST"])
+def admin_generate_subscription():
+ if not is_admin(): return redirect(url_for("admin_login"))
+ if request.method=="POST":
+  try:
+   days=int(request.form.get("days",""))
+   devices=int(request.form.get("devices",""))
+   if not 1<=days<=36500 or not 1<=devices<=2147483647: raise ValueError()
+  except (ValueError,TypeError):
+   flash("Укажи от 1 до 36500 дней и положительное количество устройств.","error")
+   return redirect(url_for("admin_generate_subscription"))
+  nonce=request.form.get("nonce","")
+  expected=session.pop("admin_generate_nonce","")
+  if not expected or not secrets.compare_digest(nonce,expected):
+   flash("Форма уже отправлена или устарела. Проверь список подписок.","error")
+   return redirect(url_for("admin_generate_subscription"))
+  suffix=secrets.token_hex(12)
+  user=User(nickname="manual_"+suffix,email="manual_"+suffix+"@telegram.flankvpn.local",password_hash=generate_password_hash(secrets.token_urlsafe(48)))
+  db.session.add(user); db.session.flush()
+  order=Order(user_id=user.id,nickname=user.nickname,email="",tariff_key="1",amount=0,payment_method="admin",status="processing",requested_days=days,requested_devices=devices,traffic_limit_gb=0)
+  db.session.add(order); db.session.commit()
+  oid=order.id
+  try:
+   provision(order)
+   flash("Подписка создана. Скопируй ссылку из списка ниже.","success")
+  except Exception:
+   db.session.rollback()
+   order=db.session.get(Order,oid)
+   if order and order.status!="active":
+    order.status="error"; order.error_message="Ошибка H1Cloud. Проверь состояние клиента в панели перед повторной выдачей."; db.session.commit()
+   app.logger.exception("Manual subscription generation failed order %s",oid)
+   flash("Не удалось подтвердить создание подписки. Проверь H1Cloud и запись в истории.","error")
+  return redirect(url_for("admin_generate_subscription"))
+ nonce=secrets.token_urlsafe(24)
+ session["admin_generate_nonce"]=nonce
+ orders=Order.query.filter_by(payment_method="admin").order_by(Order.id.desc()).limit(100).all()
+ return render_template("admin_subscriptions.html",orders=orders,nonce=nonce)
+
+@app.route("/admin/subscriptions/<int:oid>/qr.png")
+def admin_generated_qr(oid):
+ if not is_admin(): abort(403)
+ order=db.session.get(Order,oid)
+ if not order or order.payment_method!="admin" or order.status!="active" or not order.subscription_url: abort(404)
+ output=io.BytesIO()
+ qrcode.make(order.subscription_url).save(output,format="PNG")
+ output.seek(0)
+ response=send_file(output,mimetype="image/png",max_age=0)
+ response.headers["Cache-Control"]="private, no-store"
+ return response
+
 @app.route("/admin/business")
 def admin_business():
  if not is_admin(): return redirect(url_for("admin_login"))
@@ -2379,8 +2430,9 @@ def provision(o):
  base=os.getenv("H1_API_BASE","").rstrip("/"); token=os.getenv("H1_API_TOKEN","")
  if not base or not token: raise RuntimeError("Настройте H1_API_BASE и H1_API_TOKEN в переменных окружения.")
  h={"Authorization":"Bearer "+token,"Content-Type":"application/json"}
- tariff=TARIFFS[o.tariff_key]; days=int(o.requested_days or tariff.get("days",tariff["months"]*30))
- device_limit=max(1,min(3,int(getattr(o,"requested_devices",3) or 3)))
+ tariff={"title":"Ручная подписка","months":0} if o.payment_method=="admin" else TARIFFS[o.tariff_key]
+ days=int(o.requested_days or tariff.get("days",tariff["months"]*30))
+ device_limit=int(o.requested_devices) if o.payment_method=="admin" else max(1,min(3,int(getattr(o,"requested_devices",3) or 3)))
  traffic_limit_gb=max(0,min(1000,int(getattr(o,"traffic_limit_gb",0) or 0)))
  user=db.session.get(User,o.user_id)
  if not user: raise RuntimeError("Не найден аккаунт клиента для заказа.")
