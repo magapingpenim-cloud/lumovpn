@@ -27,13 +27,13 @@ html body .flank-landing .landing-secondary{background:transparent!important;col
 </style>
 <section class="flank-landing">
  <div class="landing-copy">
-  <span class="landing-tag">10 дней бесплатно</span>
+  <span class="landing-tag">10 дней за 50 ₽</span>
   <h1>FlankVPN</h1>
   <h2>Интернет без ограничений.</h2>
   <p>Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через Happ или INCY.</p>
-  <div class="landing-actions"><a class="landing-primary" href="{{ url_for('register') }}">Начать бесплатно →</a><a class="landing-secondary" href="#landing-plans">Тарифы</a></div>
+  <div class="landing-actions"><a class="landing-primary" href="{{ url_for('register') }}">Попробовать за 50 ₽ →</a><a class="landing-secondary" href="#landing-plans">Тарифы</a></div>
  </div>
- <div class="landing-stats"><div><strong>10</strong><span>дней бесплатно</span></div><div><strong>3</strong><span>устройства</span></div><div><strong>∞</strong><span>безлимитный трафик</span></div><div><strong>249 ₽</strong><span>от / месяц</span></div></div>
+ <div class="landing-stats"><div><strong>10</strong><span>дней за 50 ₽</span></div><div><strong>3</strong><span>устройства</span></div><div><strong>∞</strong><span>безлимитный трафик</span></div><div><strong>249 ₽</strong><span>от / месяц</span></div></div>
 </section>
 <section id="landing-plans" class="landing-plans"><h2>Выберите свой план.</h2>{% for months,price in [(1,249),(3,749),(12,2199)] %}<article class="landing-plan"><span>{{ months }} {{ 'месяц' if months == 1 else 'месяца' if months == 3 else 'месяцев' }}</span><strong>{{ price }} ₽</strong><p>Безлимитный трафик · До 3 устройств</p><a href="{{ url_for('tariffs') }}">Выбрать тариф</a></article>{% endfor %}</section>
 <style>

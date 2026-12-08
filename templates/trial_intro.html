@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}10 дней бесплатно — FlankVPN{% endblock %}
+{% block title %}10 дней за 50 ₽ — FlankVPN{% endblock %}
 {% block content %}
 <section class="auth auth-modern"><div class="auth-card card" style="max-width:480px;margin:auto">
 {% if final_step %}
 <p class="muted">Шаг 2 из 2</p>
 <h1>Остался всего один шаг!</h1>
-<p>Выбери удобный способ получения бесплатной подписки.</p>
+<p>Выбери удобный способ получения пробной подписки.</p>
 <div style="display:grid;gap:12px">
 <a class="btn primary full" href="{{ url_for('register') }}">Зарегистрироваться</a>
 <a class="btn primary full" href="https://t.me/flankvpn_bot?start=trial">Через Telegram</a>
 </div>
-<p class="muted">Бесплатный период активируется после подтверждения регистрации.</p>
+<p class="muted">Пробный период активируется после оплаты 50 ₽.</p>
 <a href="{{ url_for('trial_intro') }}">Назад</a>
 {% else %}
 <p class="muted">Шаг 1 из 2</p>
-<h1>10 дней бесплатно</h1>
+<h1>10 дней за 50 ₽</h1>
 <p>Безлимитный трафик · До 3 устройств · 0 ₽</p>
 <div style="display:grid;gap:16px;margin:24px 0">
 <div><strong>01. Установи Happ или INCY</strong><p class="muted">Выбери удобное приложение для своего устройства.</p></div>
-<div><strong>02. Получи персональную ссылку</strong><p class="muted">Активируй бесплатный период и получи персональную ссылку для подключения.</p></div>
+<div><strong>02. Получи персональную ссылку</strong><p class="muted">Оплати пробный период и получи персональную ссылку для подключения.</p></div>
 <div><strong>03. Подключись</strong><p class="muted">Скопируй ссылку, нажми + в приложении и добавь подписку из буфера обмена.</p></div>
 </div>
-<a class="btn primary full" href="{{ url_for('trial_intro', step=2) }}">Получить 10 дней бесплатно</a>
+<a class="btn primary full" href="{{ url_for('trial_intro', step=2) }}">Получить 10 дней за 50 ₽</a>
 <p class="muted">Без оплаты и банковской карты.</p>
 {% endif %}
 </div></section>

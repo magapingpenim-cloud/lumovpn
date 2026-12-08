@@ -46,7 +46,7 @@ def _month_title(months):
  if months in (2,3,4): return f"{months} месяца"
  return f"{months} месяцев"
 
-TARIFFS={"trial":{"months":0,"days":10,"price":0,"title":"Бесплатный пробный период — 10 дней"}}
+TARIFFS={"trial":{"months":0,"days":10,"price":50,"title":"Пробный период — 10 дней"}}
 for _months in range(1,13):
  _price=_tariff_price(_months)
  _regular=249*_months
@@ -88,7 +88,7 @@ def send_welcome_email(user):
  if not _admin_mail_slots.acquire(blocking=False): return
  def deliver():
   try:
-   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней бесплатно: https://flankvpn.ru/trial. Установи Happ или INCY, получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней бесплатно, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней бесплатно</a></p><p>Установи Happ или INCY, получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
+   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней за 50 ₽: https://flankvpn.ru/trial. Установи Happ или INCY, получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней за 50 ₽, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней за 50 ₽</a></p><p>Установи Happ или INCY, получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
    response.raise_for_status()
   except Exception as exc:
    app.logger.warning("Welcome email failed: %s",type(exc).__name__)
@@ -184,8 +184,8 @@ def send_subscription_email(order):
   display_name=order.email.split("@",1)[0]
  safe_nick=escape(display_name or "друг")
  safe_url=escape(sub_url,quote=True)
- subject="Твой бесплатный пробный период FlankVPN готов" if order.tariff_key=="trial" else "Спасибо за оплату — FlankVPN"
- trial_note="<p><strong>Пробный период:</strong> 10 дней бесплатно с момента подключения.</p>" if order.tariff_key=="trial" else ""
+ subject="Твой пробный период FlankVPN готов" if order.tariff_key=="trial" else "Спасибо за оплату — FlankVPN"
+ trial_note="<p><strong>Пробный период:</strong> 10 дней за 50 ₽ с момента подключения.</p>" if order.tariff_key=="trial" else ""
  html_body=f"""
  <div style="margin:0;background:#f2f6fc;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#10203a">
   <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dce7f5;border-radius:20px;overflow:hidden">
@@ -208,7 +208,7 @@ def send_subscription_email(order):
   </div>
  </div>
  """
- text_body=(f"FlankVPN: бесплатный пробный период на 10 дней. Заказ #{order.id}. " if order.tariff_key=="trial" else f"Спасибо за оплату FlankVPN! Заказ #{order.id}. Твой платёж подтверждён, подписка готова. ") + f"Ссылка подписки: {sub_url}"
+ text_body=(f"FlankVPN: пробный период на 10 дней. Заказ #{order.id}. " if order.tariff_key=="trial" else f"Спасибо за оплату FlankVPN! Заказ #{order.id}. Твой платёж подтверждён, подписка готова. ") + f"Ссылка подписки: {sub_url}"
  try:
   response=requests.post("https://api.resend.com/emails",
    headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json",
@@ -967,64 +967,9 @@ def referrals():
  rewarded=ReferralReward.query.filter_by(referrer_id=current_user.id,status="applied").count()
  return render_template("referrals.html",referral_url="https://flankvpn.ru/r/"+code,invited=invited,rewarded=rewarded)
 
-def activate_verified_web_trial(user):
- # Activate the website trial once per verified account. A failed H1 request
- # must remain retryable; an old failed order must not permanently block access.
- now=datetime.utcnow()
- if user.email.endswith("@telegram.flankvpn.local"):
-  return
- if user.subscription_expires_at and user.subscription_expires_at>now:
-  return
- trial_order=Order.query.filter_by(user_id=user.id,tariff_key="trial").order_by(Order.created_at.desc()).first()
- if trial_order:
-  if trial_order.status=="active" and trial_order.subscription_url:
-   return
-  if trial_order.status=="processing":
-   return
-  if trial_order.status!="error":
-   return
-  order=trial_order
-  order.status="processing"
-  order.error_message=None
-  db.session.commit()
- else:
-  paid_order=Order.query.filter(
-   Order.user_id==user.id,
-   Order.tariff_key!="trial",
-   Order.status.in_(("active","processing","awaiting_payment","awaiting_review"))
-  ).first()
-  if paid_order:
-   return
-  if not reserve_trial(user):
-   db.session.rollback()
-   app.logger.info("Website trial already claimed user=%s",user.id)
-   return
-  order=Order(user_id=user.id,nickname=user.nickname,email=user.email,tariff_key="trial",
-   amount=0,payment_method="trial",status="processing",requested_days=10)
-  db.session.add(order)
-  db.session.commit()
- oid=order.id
- try:
-  provision(order)
- except Exception as exc:
-  db.session.rollback()
-  failed=db.session.get(Order,oid)
-  if failed and failed.status=="processing":
-   failed.status="error"
-   failed.error_message=type(exc).__name__
-   db.session.commit()
-  app.logger.warning("Website trial activation failed order=%s type=%s",oid,type(exc).__name__)
-  return
- funnel_mark("trial_active",user_id=user.id)
- try:
-  send_subscription_email(order)
- except Exception:
-  app.logger.warning("Trial email failed order=%s",oid)
-
 @app.route("/dashboard")
 @login_required
 def dashboard():
- activate_verified_web_trial(current_user)
  orders=Order.query.filter_by(user_id=current_user.id).order_by(Order.created_at.desc()).all()
  trial_activated=any(o.tariff_key=="trial" and o.status=="active" for o in orders)
  latest_subscription=next((o for o in orders if o.status=="active" and o.subscription_url),None)
@@ -1136,13 +1081,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 Попробовать 10 дней","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 10 дней за 50 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
-  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней бесплатно, без регистрации и банковской карты.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 50 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
+  buttons=[[{"text":"🎁 Получить 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
@@ -1222,7 +1167,7 @@ def process_telegram_update(update,token):
     Thread(target=track_and_release,daemon=True).start()
   return {"ok":True}
  if callback_data=="about_vpn":
-  send("🎁 10 дней бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  send("🎁 10 дней за 50 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   answer_callback()
   return {"ok":True}
  if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
@@ -1269,32 +1214,7 @@ def process_telegram_update(update,token):
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
   if callback_data=="claim_trial":
-   if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
-   trial_user=bot_user(True)
-   previous_trial=Order.query.filter(or_(Order.user_id==trial_user.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial",Order.status!="processing").first()
-   pending_trial=Order.query.filter_by(user_id=trial_user.id,tariff_key="trial",status="processing").first()
-   if previous_trial:
-    send("🎁 Пробные 10 дней уже были активированы для этого Telegram-аккаунта. Повторно получить пробный период нельзя.\n\nОткрой «🔐 Моя подписка», чтобы посмотреть доступ.",keyboard=False,inline=[[{"text":"🔐 Моя подписка","callback_data":"my_subscription"}]])
-   elif pending_trial:
-    send("⏳ Твой пробный период уже создаётся. Подожди немного и открой «🔐 Моя подписка».")
-   else:
-    try:
-     if not reserve_trial(trial_user,telegram_id):
-      db.session.rollback(); send("Пробный период уже использован или создаётся.",keyboard=False,inline=back_buttons()); return {"ok":True}
-     trial_order=Order(user_id=trial_user.id,nickname=trial_user.nickname,email=trial_user.email,telegram_id=telegram_id,tariff_key="trial",amount=0,payment_method="trial",status="processing",requested_days=10)
-     db.session.add(trial_order); db.session.commit()
-     provision(trial_order)
-     if trial_order.status=="active" and trial_order.subscription_url:
-      send_access(trial_order,"🎉 Пробная подписка активна! 10 дней бесплатно.")
-     else:
-      send("Подписка пока не готова. Проверь личный кабинет позже.",keyboard=False,inline=back_buttons())
-    except Exception as e:
-     db.session.rollback()
-     app.logger.exception("Could not activate Telegram free trial for %s",telegram_id)
-     failed=Order.query.filter_by(telegram_id=telegram_id,tariff_key="trial",status="processing").first()
-     if failed:
-      failed.status="error"; failed.error_message=str(e)[:400]; db.session.commit()
-     send("Не удалось автоматически выдать пробные 10 дней. Попробуй позже или напиши в поддержку FlankVPN.")
+   send("Пробный период FlankVPN: 10 дней за 50 ₽. Доступ активируется после подтверждения оплаты. Один пробный период на аккаунт.",keyboard=False,inline=[[{"text":"Оплатить 50 ₽","callback_data":"buy:trial:sbp"}],*back_buttons()])
   elif callback_data=="my_subscription":
    if chat.get("type")!="private": return {"ok":True}
    user=bot_user()
@@ -1354,7 +1274,7 @@ def process_telegram_update(update,token):
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
-   send("🎁 Попробуй FlankVPN бесплатно на 10 дней!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через Happ или INCY.\n\nДанные карты, email и пароль не нужны.",keyboard=False,inline=[[{"text":"🔑 Получить пробный ключ","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+   send("🎁 Попробуй FlankVPN на 10 дней за 50 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через Happ или INCY.\n\nРегистрация по email не нужна. Оплата через ЮKassa.",keyboard=False,inline=[[{"text":"🔑 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
@@ -1385,12 +1305,12 @@ def process_telegram_update(update,token):
    send("🎁 Введи промокод одним сообщением.",keyboard=False,inline=[[{"text":"Отмена","callback_data":"tariff:"+key}]])
   elif callback_data.startswith("buy:"):
    parts=callback_data.split(":")
-   if len(parts)!=3 or parts[1] not in ("1","3","12") or parts[2]!="sbp":
+   if len(parts)!=3 or parts[1] not in ("trial","1","3","12") or parts[2]!="sbp":
     send("Не удалось определить тариф или способ оплаты. Выбери тариф ещё раз.")
    else:
     key=parts[1]; tariff=TARIFFS[key]
     draft=TelegramCheckoutDraft.query.filter_by(telegram_id=telegram_id).first()
-    if key not in ("1","3","12"):
+    if key not in ("trial","1","3","12"):
      send("Сначала выбери тариф ещё раз.")
     else:
      shop_id=os.getenv("YOOKASSA_SHOP_ID","").strip()
@@ -1400,7 +1320,19 @@ def process_telegram_update(update,token):
      else:
       try:
        shadow=bot_user(True)
-       promo=bot_promo(draft.promo_code,shadow) if draft and draft.pending_tariff==key and draft.promo_code else None
+       if key=="trial":
+        linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
+        if linked:
+         shadow=db.session.get(User,linked.user_id) or shadow
+        existing=Order.query.filter(or_(Order.user_id==shadow.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial").order_by(Order.id.desc()).first()
+        if existing:
+         send("Пробный период уже оформлен. Если оплата не завершена, открой прежнюю ссылку оплаты или напиши в поддержку.",keyboard=False,inline=back_buttons())
+         return {"ok":True}
+        if shadow.subscription_expires_at or Order.query.filter_by(user_id=shadow.id,status="active").first() or not reserve_trial(shadow,telegram_id):
+         db.session.rollback()
+         send("Пробный период доступен только один раз новым пользователям.",keyboard=False,inline=back_buttons())
+         return {"ok":True}
+       promo=bot_promo(draft.promo_code,shadow) if key!="trial" and draft and draft.pending_tariff==key and draft.promo_code else None
        if draft and draft.pending_tariff==key and draft.promo_code and not promo:
         send("Промокод больше недоступен. Выбери тариф заново."); return {"ok":True}
        discount=promo.discount_percent if promo else 0
@@ -1533,7 +1465,7 @@ def process_telegram_update(update,token):
 @login_required
 def checkout():
  k=(request.form.get("tariff") or "").strip()
- if k not in TARIFFS or k in ("trial","game"):
+ if k not in TARIFFS or k=="game":
   flash("Выбери платный тариф.","error")
   return redirect(url_for("dashboard"))
  shop_id=os.getenv("YOOKASSA_SHOP_ID","").strip()
@@ -1542,7 +1474,14 @@ def checkout():
   flash("Оплата через СБП временно не настроена. Попробуй позже.","error")
   return redirect(url_for("dashboard"))
  t=TARIFFS[k]
- entered_code=(request.form.get("promo_code") or "").strip().upper()
+ if k=="trial":
+  existing=Order.query.filter_by(user_id=current_user.id,tariff_key="trial").order_by(Order.id.desc()).first()
+  if existing and existing.status=="awaiting_payment" and existing.amount==50:
+   return redirect(url_for("payment",oid=existing.id))
+  if existing or current_user.subscription_expires_at or Order.query.filter_by(user_id=current_user.id,status="active").first():
+   flash("Пробный период доступен только один раз новым пользователям.","error")
+   return redirect(url_for("dashboard"))
+ entered_code=(request.form.get("promo_code") or "").strip().upper() if k!="trial" else ""
  promo=None; discount=0; amount=t["price"]
  if entered_code:
   promo=PromoCode.query.filter_by(code=entered_code,active=True).first()
@@ -1560,6 +1499,10 @@ def checkout():
   flash("Проверь выбранные устройства и лимит трафика.","error"); return redirect(url_for("tariffs"))
  if requested_devices not in (1,2,3) or traffic_limit_gb<0 or traffic_limit_gb>1000 or (traffic_limit_gb and traffic_limit_gb%50):
   flash("Допустимо от 1 до 3 устройств и трафик от 0 до 1000 ГБ с шагом 50 ГБ.","error"); return redirect(url_for("tariffs"))
+ if k=="trial" and not reserve_trial(current_user):
+  db.session.rollback()
+  flash("Пробный период уже оформлен.","error")
+  return redirect(url_for("dashboard"))
  o=Order(user_id=current_user.id,nickname=current_user.nickname,email=current_user.email,tariff_key=k,amount=amount,payment_method="sbp",status="awaiting_payment",promo_code=promo.code if promo else None,discount_percent=discount,requested_devices=requested_devices,traffic_limit_gb=traffic_limit_gb)
  db.session.add(o)
  db.session.commit()
@@ -2339,6 +2282,8 @@ def public_subscription(token):
  return app.response_class(b"".join(chunks),headers=headers)
 
 def provision(o):
+ if o.tariff_key=="trial" and (o.amount!=50 or not o.yookassa_payment_id):
+  raise RuntimeError("Пробный период требует подтверждённой оплаты 50 ₽.")
  base=os.getenv("H1_API_BASE","").rstrip("/"); token=os.getenv("H1_API_TOKEN","")
  if not base or not token: raise RuntimeError("Настройте H1_API_BASE и H1_API_TOKEN в переменных окружения.")
  h={"Authorization":"Bearer "+token,"Content-Type":"application/json"}
@@ -2516,8 +2461,8 @@ def telegram_startup_setup():
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
   ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4}),
-  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней бесплатно, безлимитный трафик и до 3 устройств. Подключение через Happ или INCY. Нажми Start, чтобы начать."}),
-  ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней бесплатно. Безлимитный трафик, до 3 устройств."})
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней за 50 ₽, безлимитный трафик и до 3 устройств. Подключение через Happ или INCY. Нажми Start, чтобы начать."}),
+  ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней за 50 ₽. Безлимитный трафик, до 3 устройств."})
  ]
  for attempt in range(5):
   remaining=[]
@@ -2709,16 +2654,16 @@ def lifecycle_mail_worker():
        if shadow and shadow.subscription_expires_at and (not expiry or shadow.subscription_expires_at>expiry): expiry=shadow.subscription_expires_at
       stage=None
       if trial and expiry and expiry<=now-timedelta(days=1):
-       stage="expired_sent"; subject="🐱 Котик ждёт твоего возвращения"; body="Бесплатный период закончился. Продли подписку FlankVPN."; url="https://flankvpn.ru/tariffs"; button="Выбрать тариф"
+       stage="expired_sent"; subject="🐱 Котик ждёт твоего возвращения"; body="Пробный период закончился. Продли подписку FlankVPN."; url="https://flankvpn.ru/tariffs"; button="Выбрать тариф"
        promo=PromoCode.query.filter_by(code="KOTIK",active=True).first()
        if promo and (not promo.expires_at or promo.expires_at>=now) and not PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first() and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
         body+=f" Скидка {promo.discount_percent}% по промокоду KOTIK."
       elif not trial and not claimed and not expiry and not orders:
        age=now-row.enrolled_at
        if age>=timedelta(days=1) and not row.second_sent:
-        stage="second_sent"; subject="Твои 10 бесплатных дней ждут тебя"; body="Попробуй FlankVPN бесплатно. Без банковской карты."; url="https://flankvpn.ru/trial"; button="Получить 10 дней бесплатно"
+        stage="second_sent"; subject="Твои 10 пробных дней ждут тебя"; body="Попробуй FlankVPN: 10 дней за 50 ₽."; url="https://flankvpn.ru/trial"; button="Получить 10 дней за 50 ₽"
        elif age>=timedelta(minutes=5) and not row.first_sent:
-        stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 10 дней бесплатно."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
+        stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 10 дней за 50 ₽."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
       if not stage: continue
       response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":f"flankvpn-lifecycle-{user.id}-{stage}"},json={"from":sender,"to":[user.email],"subject":subject,"text":body+" "+url,"html":f"<h2>{subject}</h2><p>{body}</p><p><a href='{url}' style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none'>{button}</a></p>"},timeout=(3,10))
       response.raise_for_status()
