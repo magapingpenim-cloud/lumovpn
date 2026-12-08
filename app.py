@@ -1159,7 +1159,7 @@ def process_telegram_update(update,token):
   answer_callback()
   return {"ok":True}
  # Render public menus before database work or payment/provider requests.
- if (cmd=="/start" and not arg.startswith(("web_","link_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
+ if (cmd=="/start" and not arg.startswith(("web_","link_","payment_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
   if callback_data: answer_callback()
   else:
@@ -1259,6 +1259,30 @@ def process_telegram_update(update,token):
    db.session.rollback()
    send("Не удалось привязать аккаунт. Попробуй снова или обратись в поддержку.")
   return {"ok":True}
+ if callback_data.startswith("check_payment:") or (cmd=="/start" and arg.startswith("payment_")):
+  raw=callback_data.split(":",1)[1] if callback_data.startswith("check_payment:") else arg[8:]
+  order=db.session.get(Order,int(raw)) if raw.isdigit() and len(raw)<=10 else None
+  user=bot_user()
+  if not order or not (order.telegram_id==telegram_id or (user and order.user_id==user.id)):
+   send("Заказ не найден.",keyboard=False,inline=back_buttons())
+   answer_callback()
+   return {"ok":True}
+  answer_callback("Проверяю оплату…")
+  oid=order.id
+  if order.yookassa_payment_id and order.status in ("awaiting_payment","awaiting_review"):
+   try: process_yookassa_payment(order.yookassa_payment_id,pending_only=True)
+   except Exception:
+    db.session.rollback()
+    app.logger.exception("Telegram payment check failed for order %s",oid)
+  db.session.expire_all()
+  order=db.session.get(Order,oid)
+  if order.status=="active" and order.subscription_url:
+   send_access(order,"✅ Оплата подтверждена. Подписка готова!")
+  elif order.status=="error":
+   send("Заказ требует проверки поддержки. Повторно оплачивать не нужно, если деньги списались.",keyboard=False,inline=back_buttons())
+  else:
+   send("Оплата ещё не подтверждена или подписка создаётся. Проверь ещё раз немного позже.",keyboard=False,inline=[[{"text":"Проверить оплату","callback_data":"check_payment:"+str(oid)}],*back_buttons()])
+  return {"ok":True}
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
   if callback_data=="claim_trial":
@@ -1267,7 +1291,11 @@ def process_telegram_update(update,token):
    if chat.get("type")!="private": return {"ok":True}
    user=bot_user()
    if not user or not user.subscription_expires_at or user.subscription_expires_at<=datetime.utcnow():
-    send("Действующей подписки нет.",keyboard=False,inline=main_buttons())
+    pending=Order.query.filter_by(user_id=user.id).filter(Order.yookassa_payment_id.isnot(None),Order.status.in_(("awaiting_payment","awaiting_review","processing","error"))).order_by(Order.id.desc()).first() if user else None
+    if pending:
+     send("Есть заказ, ожидающий подтверждения или выдачи подписки.",keyboard=False,inline=[[{"text":"Проверить оплату","callback_data":"check_payment:"+str(pending.id)}],*back_buttons()])
+    else:
+     send("Действующей подписки нет.",keyboard=False,inline=main_buttons())
    else:
     order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.subscription_url.isnot(None)).order_by(Order.created_at.desc()).first()
     remaining=max(1,int(((user.subscription_expires_at-datetime.utcnow()).total_seconds()+59)//60))
@@ -1374,7 +1402,20 @@ def process_telegram_update(update,token):
          shadow=db.session.get(User,linked.user_id) or shadow
         existing=Order.query.filter(or_(Order.user_id==shadow.id,Order.telegram_id==telegram_id),Order.tariff_key=="trial").order_by(Order.id.desc()).first()
         if existing:
-         send("Пробный период уже оформлен. Если оплата не завершена, открой прежнюю ссылку оплаты или напиши в поддержку.",keyboard=False,inline=back_buttons())
+         if existing.status=="active" and existing.subscription_url and shadow.subscription_expires_at and shadow.subscription_expires_at>datetime.utcnow():
+          send_access(existing,"Пробная подписка активна")
+         else:
+          buttons=[]
+          if existing.status=="awaiting_payment" and existing.yookassa_payment_id:
+           try:
+            resp=requests.get("https://api.yookassa.ru/v3/payments/"+urllib.parse.quote(existing.yookassa_payment_id,safe=""),auth=(shop_id,secret_key),timeout=(3,8))
+            resp.raise_for_status()
+            url=(resp.json().get("confirmation") or {}).get("confirmation_url")
+            if url: buttons.append([{"text":"Продолжить оплату","url":url}])
+           except requests.RequestException:
+            pass
+          buttons.append([{"text":"Проверить оплату","callback_data":"check_payment:"+str(existing.id)}])
+          send("Пробный период уже оформлен. Проверь оплату существующего заказа.",keyboard=False,inline=buttons+back_buttons())
          return {"ok":True}
         if shadow.subscription_expires_at or Order.query.filter_by(user_id=shadow.id,status="active").first() or not reserve_trial(shadow,telegram_id):
          db.session.rollback()
@@ -1392,7 +1433,7 @@ def process_telegram_update(update,token):
         auth=(shop_id,secret_key),
         headers={"Idempotence-Key":f"flankvpn-telegram-order-{order.id}","Content-Type":"application/json"},
         json={"amount":{"value":f"{order.amount}.00","currency":"RUB"},"payment_method_data":{"type":"sbp"},"capture":True,
-         "confirmation":{"type":"redirect","return_url":"https://t.me/flankvpn_bot"},
+         "confirmation":{"type":"redirect","return_url":"https://t.me/flankvpn_bot?start=payment_"+str(order.id)},
          "description":f"FlankVPN Telegram order #{order.id}",
          "metadata":{"order_id":str(order.id),"user_id":str(order.user_id),"tariff_key":order.tariff_key,"telegram_id":telegram_id}},
         timeout=20)
@@ -1404,7 +1445,7 @@ def process_telegram_update(update,token):
        order.yookassa_payment_id=payment_id
        db.session.commit()
        send(f"🧾 Заказ FlankVPN #{order.id}\n\nТариф: {tariff['title']}\n"+f"К оплате: {order.amount} ₽\nСпособ оплаты: СБП\n\nЗаверши оплату на защищённой странице ЮKassa. Не отправляй данные карты в чат. После подтверждения платежа подписка автоматически придёт сюда отдельным сообщением.",
-        keyboard=False,inline=[[{"text":"💳 Перейти к оплате","url":confirmation_url}]])
+        keyboard=False,inline=[[{"text":"💳 Перейти к оплате","url":confirmation_url}],[{"text":"Проверить оплату","callback_data":"check_payment:"+str(order.id)}]])
       except Exception as exc:
        db.session.rollback()
        app.logger.exception("Could not create YooKassa payment for Telegram order")
@@ -1671,6 +1712,9 @@ def yookassa_webhook():
  obj=payload.get("object") or {}
  payment_id=str(obj.get("id") or "").strip()
  if not payment_id: return {"error":"missing payment id"},400
+ return process_yookassa_payment(payment_id)
+
+def process_yookassa_payment(payment_id, pending_only=False):
  shop_id=os.getenv("YOOKASSA_SHOP_ID","").strip()
  secret_key=os.getenv("YOOKASSA_SECRET_KEY","").strip()
  if not shop_id or not secret_key: return {"error":"payment verification unavailable"},503
@@ -1695,7 +1739,7 @@ def yookassa_webhook():
  if o.status=="active": return {"ok":True,"already_processed":True},200
  # Atomically claim the order so duplicate YooKassa notifications cannot
  # provision the same order concurrently and add the paid days twice.
- claimable=("awaiting_payment","awaiting_review","error")
+ claimable=("awaiting_payment","awaiting_review") if pending_only else ("awaiting_payment","awaiting_review","error")
  claimed=Order.query.filter(
   Order.id==order_id,
   Order.yookassa_payment_id==payment_id,
@@ -2726,5 +2770,25 @@ def lifecycle_mail_worker():
 
 from threading import Thread
 Thread(target=lifecycle_mail_worker,daemon=True,name="lifecycle-mail").start()
+
+def telegram_payment_reconcile_worker():
+ import time
+ while True:
+  time.sleep(60)
+  try:
+   with app.app_context():
+    if not os.getenv("YOOKASSA_SHOP_ID") or not os.getenv("YOOKASSA_SECRET_KEY"): continue
+    rows=Order.query.filter(Order.telegram_id.isnot(None),Order.yookassa_payment_id.isnot(None),Order.status.in_(("awaiting_payment","awaiting_review")),Order.created_at>=datetime.utcnow()-timedelta(days=7)).order_by(Order.id.desc()).limit(100).all()
+    ids=[row.yookassa_payment_id for row in rows]
+    for payment_id in ids:
+     try:
+      process_yookassa_payment(payment_id,pending_only=True)
+     except Exception:
+      db.session.rollback()
+      app.logger.exception("Telegram payment reconciliation failed")
+  except Exception:
+   app.logger.exception("Telegram payment reconciliation worker failed")
+
+Thread(target=telegram_payment_reconcile_worker,daemon=True,name="telegram-payment-reconcile").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
