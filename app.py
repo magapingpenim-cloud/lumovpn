@@ -520,7 +520,7 @@ def award_referral_reward(order):
  if not referrer or not referrer.h1_client_name:
   app.logger.warning("Referral reward skipped: referrer VPN client unavailable for user %s",referred.id)
   return False
- reward=ReferralReward(referrer_id=referrer.id,referred_user_id=referred.id,days=30,status="processing")
+ reward=ReferralReward(referrer_id=referrer.id,referred_user_id=referred.id,days=10,status="processing")
  db.session.add(reward)
  try: db.session.commit()
  except Exception:
@@ -531,7 +531,7 @@ def award_referral_reward(order):
   reward.status="failed"; db.session.commit(); return False
  headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"}
  try:
-  response=requests.patch(base+"/edit",headers=headers,json={"name":referrer.h1_client_name,"days":30},timeout=25)
+  response=requests.patch(base+"/edit",headers=headers,json={"name":referrer.h1_client_name,"days":10},timeout=25)
   response.raise_for_status()
   data=response.json()
   if data.get("ok") is False: raise RuntimeError("H1 rejected referral reward.")
@@ -545,14 +545,20 @@ def award_referral_reward(order):
    app.logger.warning("Could not refresh referrer expiry after successful H1 reward; using local date.",exc_info=True)
   if expiry: referrer.subscription_expires_at=expiry
   elif referrer.subscription_expires_at and referrer.subscription_expires_at>datetime.utcnow():
-   referrer.subscription_expires_at=referrer.subscription_expires_at+timedelta(days=30)
-  else: referrer.subscription_expires_at=datetime.utcnow()+timedelta(days=30)
+   referrer.subscription_expires_at=referrer.subscription_expires_at+timedelta(days=10)
+  else: referrer.subscription_expires_at=datetime.utcnow()+timedelta(days=10)
   reward.status="applied"; reward.applied_at=datetime.utcnow(); db.session.commit()
   linked=TelegramAccount.query.filter_by(user_id=referrer.id).first()
   bot_token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
-  if linked and bot_token:
+  chat_id=linked.telegram_id if linked else None
+  if not chat_id:
+   last_order=Order.query.filter_by(user_id=referrer.id).filter(Order.telegram_id.isnot(None)).order_by(Order.id.desc()).first()
+   chat_id=last_order.telegram_id if last_order else None
+  if not chat_id and referrer.email.startswith("telegram_") and referrer.email.endswith("@telegram.flankvpn.local"):
+   chat_id=referrer.email[len("telegram_"):].split("@",1)[0]
+  if chat_id and bot_token:
    try:
-    requests.post("https://api.telegram.org/bot"+bot_token+"/sendMessage",json={"chat_id":linked.telegram_id,"text":"🎁 Твой друг впервые оплатил FlankVPN! Тебе начислено 30 дополнительных дней подписки."},timeout=10).raise_for_status()
+    requests.post("https://api.telegram.org/bot"+bot_token+"/sendMessage",json={"chat_id":chat_id,"text":"🎁 Твой друг впервые оплатил FlankVPN! Тебе начислено 10 дополнительных дней подписки."},timeout=10).raise_for_status()
    except Exception: app.logger.exception("Referral reward notification failed")
   return True
  except Exception:
@@ -1072,6 +1078,9 @@ def process_telegram_update(update,token):
   payload={"chat_id":chat_id,"text":text_out,"disable_web_page_preview":True}
   if html: payload["parse_mode"]="HTML"
   if inline is not None:
+   inline=[list(row) for row in inline]
+   if any(button.get("callback_data") in ("main_menu","my_subscription","show_tariffs") for row in inline for button in row) and not any(button.get("callback_data")=="invite_friend" for row in inline for button in row):
+    inline.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
@@ -1092,6 +1101,7 @@ def process_telegram_update(update,token):
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 50 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
   buttons=[[{"text":"🎁 Получить 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
@@ -1159,7 +1169,7 @@ def process_telegram_update(update,token):
   answer_callback()
   return {"ok":True}
  # Render public menus before database work or payment/provider requests.
- if (cmd=="/start" and not arg.startswith(("web_","link_","payment_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
+ if (cmd=="/start" and not arg.startswith(("web_","link_","payment_","ref_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
   if callback_data: answer_callback()
   else:
@@ -1196,6 +1206,32 @@ def process_telegram_update(update,token):
    user=User(nickname=nick,email=email,password_hash=generate_password_hash(secrets.token_urlsafe(32)))
    db.session.add(user); db.session.flush()
   return user
+ if cmd=="/start" and arg.startswith("ref_"):
+  code=arg[4:].strip().upper()
+  referrer=User.query.filter_by(referral_code=code).first()
+  existing=bot_user()
+  if not referrer or (existing and existing.id==referrer.id):
+   send("Приглашение недействительно или это твоя собственная ссылка.",keyboard=False,inline=main_buttons())
+   return {"ok":True}
+  if not existing:
+   invited=bot_user(True)
+   if invited.id!=referrer.id: invited.referred_by_user_id=referrer.id
+   db.session.commit()
+   send("Ты пришёл по приглашению! Выбери тариф. После первой оплаты обычной подписки твой друг получит 10 дней VPN.",keyboard=False,inline=main_buttons())
+  else:
+   send("Приглашения действуют для новых аккаунтов.",keyboard=False,inline=main_buttons())
+  return {"ok":True}
+ if callback_data=="invite_friend" or cmd=="/invite":
+  user=bot_user(True)
+  code=ensure_referral_code(user)
+  url="https://t.me/flankvpn_bot?start=ref_"+code
+  invited=User.query.filter_by(referred_by_user_id=user.id).count()
+  rewards=ReferralReward.query.filter_by(referrer_id=user.id,status="applied").all()
+  total=sum(int(reward.days or 0) for reward in rewards)
+  share="https://t.me/share/url?"+urllib.parse.urlencode({"url":url,"text":"Попробуй FlankVPN!"})
+  send("🎁 +10 дней за друга\n\nПригласи нового пользователя. После его первой успешной оплаты обычного тарифа и активации VPN получишь 10 дополнительных дней к своей подписке. Для начисления нужна ранее созданная VPN-подписка.\n\nТвоя ссылка:\n"+url+f"\n\nПриглашено: {invited}\nНачислено дней: {total}",keyboard=False,inline=[[{"text":"Поделиться ссылкой","url":share}],*back_buttons()])
+  answer_callback()
+  return {"ok":True}
  if cmd=="/start" and arg.startswith("web_"):
   challenge=arg[4:]
   row=db.session.get(TelegramWebLogin,challenge)
@@ -2273,7 +2309,7 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
   response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",
    json={"chat_id":str(chat_id),"text":message,
     "parse_mode":"HTML",
-    "reply_markup":{"inline_keyboard":[[{"text":"🛒 Продлить подписку","callback_data":"show_tariffs"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"💬 Поддержка","callback_data":"support_info"}]]},
+    "reply_markup":{"inline_keyboard":[[{"text":"🛒 Продлить подписку","callback_data":"show_tariffs"}],[{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}],[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"💬 Поддержка","callback_data":"support_info"}]]},
     "disable_web_page_preview":True},timeout=12)
   response.raise_for_status()
   return bool(response.json().get("ok"))

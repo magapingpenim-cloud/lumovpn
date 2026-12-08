@@ -11,7 +11,7 @@
 <div class="account-quickline"><span class="account-dot"></span><span>Аккаунт активен</span><span class="account-email">{{ current_user.email }}</span></div>
 
 {% if trial_activated %}
-<a class="referral-dashboard-banner" href="{{ url_for('referrals') }}"><span class="referral-banner-icon">🎁</span><span><strong>Приглашай друзей — получай 30 дней бесплатно</strong><small>Твоя личная реферальная ссылка и бонусы</small></span><span class="referral-banner-arrow">↗</span></a>
+<a class="referral-dashboard-banner" href="{{ url_for('referrals') }}"><span class="referral-banner-icon">🎁</span><span><strong>Приглашай друзей — получай 10 дней бесплатно</strong><small>Твоя личная реферальная ссылка и бонусы</small></span><span class="referral-banner-arrow">↗</span></a>
 {% endif %}
 {% set ready_orders = orders|selectattr('status','equalto','active')|selectattr('subscription_url')|list %}
 {% set current_subscription = latest_subscription if subscription_active else none %}
