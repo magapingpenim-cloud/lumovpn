@@ -702,7 +702,7 @@ def verify_email():
    funnel_mark("registered",user_id=user.id)
    notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
    send_welcome_email(user)
-   flash("Аккаунт создан. Пробная подписка активируется автоматически.","success")
+   flash("Аккаунт создан. Пробный период доступен за 50 ₽.","success")
    return redirect(url_for("dashboard"))
   db.session.commit(); flash("Неверный код. Проверь письмо и попробуй ещё раз.","error")
  return render_template("verify.html",email=email)
@@ -970,6 +970,7 @@ def referrals():
 @app.route("/dashboard")
 @login_required
 def dashboard():
+ if session.pop("telegram_link_after_login",False): return redirect(url_for("telegram_link_code"))
  orders=Order.query.filter_by(user_id=current_user.id).order_by(Order.created_at.desc()).all()
  trial_activated=any(o.tariff_key=="trial" and o.status=="active" for o in orders)
  latest_subscription=next((o for o in orders if o.status=="active" and o.subscription_url),None)
@@ -989,14 +990,17 @@ def dashboard():
  return render_template("dashboard.html",orders=orders,trial_activated=trial_activated,show_connect_guide=show_connect_guide,subscription_active=subscription_active,subscription_expiry=expiry,subscription_days_left=subscription_days_left,latest_subscription=latest_subscription)
 
 @app.route("/telegram/link-code")
-@login_required
+@limiter.limit("5 per minute")
 def telegram_link_code():
+ if not current_user.is_authenticated:
+  session["telegram_link_after_login"]=True
+  return redirect(url_for("login"))
  code="".join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(8))
  TelegramLinkCode.query.filter_by(user_id=current_user.id,used=False).delete()
  db.session.add(TelegramLinkCode(user_id=current_user.id,code=code,expires_at=datetime.utcnow()+timedelta(minutes=10)))
  db.session.commit()
- bot_name=os.getenv("TELEGRAM_BOT_USERNAME","").strip().lstrip("@")
- bot_link=("https://t.me/"+bot_name) if bot_name else "Открой своего Telegram-бота FlankVPN"
+ bot_name=os.getenv("TELEGRAM_BOT_USERNAME","flankvpn_bot").strip().lstrip("@") or "flankvpn_bot"
+ bot_link="https://t.me/"+bot_name+"?start=link_"+code
  return (f"<h1>Привязка Telegram — FlankVPN</h1><p>Твой одноразовый код: <strong style='font-size:28px'>{code}</strong></p><p>Код действует 10 минут. В Telegram отправь боту команду <code>/link {code}</code>.</p><p>Не пересылай код другим людям.</p><p><a href='{bot_link}'>Открыть Telegram-бота</a></p><p><a href='/dashboard'>Вернуться в кабинет</a></p>",200,{"Content-Type":"text/html; charset=utf-8"})
 
 @app.route("/admin/telegram-health")
@@ -1081,13 +1085,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 10 дней за 50 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 10 дней за 50 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 50 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons=[[{"text":"🎁 Получить 10 дней за 50 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
@@ -1155,7 +1159,7 @@ def process_telegram_update(update,token):
   answer_callback()
   return {"ok":True}
  # Render public menus before database work or payment/provider requests.
- if (cmd=="/start" and not arg.startswith("web_")) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
+ if (cmd=="/start" and not arg.startswith(("web_","link_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
   if callback_data: answer_callback()
   else:
@@ -1181,6 +1185,9 @@ def process_telegram_update(update,token):
   return {"ok":True}
  record_bot_visit()
  def bot_user(create=False):
+  linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
+  if linked:
+   return db.session.get(User,linked.user_id)
   email="telegram_"+telegram_id+"@telegram.flankvpn.local"
   user=User.query.filter_by(email=email).first()
   if not user and create:
@@ -1208,8 +1215,49 @@ def process_telegram_update(update,token):
   else:
    db.session.rollback(); answer_callback("Запрос уже обработан.")
   return {"ok":True}
- if cmd in ("/register","/login","/account"):
-  send("Регистрация не нужна. Доступ привязан к твоему Telegram. Открой /start.")
+ if cmd in ("/register","/login","/account") or callback_data in ("email_account","email_login","email_register"):
+  linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
+  if linked:
+   user=db.session.get(User,linked.user_id)
+   if user and not user.email.endswith("@telegram.flankvpn.local"):
+    send("👤 Аккаунт FlankVPN\nEmail: "+user.email+"\nСайт и бот используют один аккаунт.",keyboard=False,inline=back_buttons())
+    answer_callback()
+    return {"ok":True}
+  mode="register" if cmd=="/register" or callback_data=="email_register" else "login"
+  send("Войди или зарегистрируйся по email и паролю на защищённой странице FlankVPN. После входа открой привязку Telegram и отправь боту одноразовый код. Пароль в чат отправлять не нужно.",keyboard=False,inline=[[{"text":"Войти по email","url":"https://flankvpn.ru/login"},{"text":"Регистрация","url":"https://flankvpn.ru/register"}],[{"text":"Привязать аккаунт","url":"https://flankvpn.ru/telegram/link-code"}],*back_buttons()])
+  answer_callback()
+  return {"ok":True}
+ if cmd=="/link" or (cmd=="/start" and arg.startswith("link_")):
+  code=(arg[5:] if cmd=="/start" else arg).strip().upper()
+  if len(code)!=8 or any(ch not in string.ascii_uppercase+string.digits for ch in code):
+   send("Открой привязку аккаунта на сайте и используй действующий код.",keyboard=False,inline=back_buttons())
+   return {"ok":True}
+  row=TelegramLinkCode.query.filter_by(code=code,used=False).filter(TelegramLinkCode.expires_at>datetime.utcnow()).first()
+  if not row:
+   send("Код недействителен или истёк.",keyboard=False,inline=back_buttons())
+   return {"ok":True}
+  user=db.session.get(User,row.user_id)
+  existing=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
+  other=TelegramAccount.query.filter_by(user_id=row.user_id).first()
+  shadow=User.query.filter_by(email="telegram_"+telegram_id+"@telegram.flankvpn.local").first()
+  if not user or user.email.endswith("@telegram.flankvpn.local") or (existing and existing.user_id!=row.user_id) or (other and other.telegram_id!=telegram_id):
+   send("Нельзя привязать этот аккаунт автоматически. Обратись в поддержку.",keyboard=False,inline=back_buttons())
+   return {"ok":True}
+  if shadow and shadow.id!=user.id and (shadow.h1_client_name or shadow.subscription_expires_at or Order.query.filter_by(user_id=shadow.id).first() or TrialClaim.query.filter_by(identity="user:"+str(shadow.id)).first()):
+   send("У Telegram уже есть история подписок. Чтобы не потерять доступ, обратись в поддержку для объединения аккаунтов.",keyboard=False,inline=back_buttons())
+   return {"ok":True}
+  try:
+   changed=TelegramLinkCode.query.filter_by(id=row.id,used=False).filter(TelegramLinkCode.expires_at>datetime.utcnow()).update({"used":True})
+   if changed!=1:
+    db.session.rollback()
+    send("Код уже использован.")
+    return {"ok":True}
+   if not existing: db.session.add(TelegramAccount(telegram_id=telegram_id,user_id=user.id))
+   db.session.commit()
+   send("✅ Аккаунт привязан!\nТеперь сайт и бот используют одну подписку и общую историю заказов.",keyboard=False,inline=back_buttons())
+  except Exception:
+   db.session.rollback()
+   send("Не удалось привязать аккаунт. Попробуй снова или обратись в поддержку.")
   return {"ok":True}
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
