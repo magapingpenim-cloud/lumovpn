@@ -2886,7 +2886,7 @@ Thread(target=telegram_payment_reconcile_worker,daemon=True,name="telegram-payme
 def client_migration_notice_worker():
  import time
  from sqlalchemy.exc import IntegrityError
- time.sleep(20)
+ time.sleep(10)
  message=("🐱 Важное обновление FlankVPN!\n\nHapp и INCY недоступны для новой загрузки в российском App Store. Если приложение уже установлено и работает, удалять его не нужно. Если возникли проблемы, посмотри актуальные варианты для iPhone на странице подключения или попробуй v2RayTun на Android и компьютере.\n\nСкопируй свою действующую ссылку подписки и импортируй её в новое приложение. Повторно оплачивать подписку не нужно.\n\nСкачать приложения: https://flankvpn.ru/connection\nПоддержка: https://flankvpn.ru/support")
  deadline=datetime(2026,12,16)
  while datetime.utcnow()<deadline:
@@ -2895,7 +2895,8 @@ def client_migration_notice_worker():
     users=User.query.filter(User.subscription_expires_at>datetime.utcnow()).all()
     emails={u.email.strip().lower() for u in users if u.email and not u.email.endswith("@telegram.flankvpn.local")}
     ids={u.id for u in users}
-    chats={str(a.telegram_id) for a in TelegramAccount.query.filter(TelegramAccount.user_id.in_(ids)).all()} if ids else set()
+    chats={str(a.telegram_id) for a in TelegramAccount.query.all()}
+    chats.update(str(v.telegram_id) for v in BotVisitor.query.all())
     chats.update(u.email[len("telegram_"):].split("@",1)[0] for u in users if u.email.startswith("telegram_") and u.email.endswith("@telegram.flankvpn.local"))
     if ids:
      chats.update(str(o.telegram_id) for o in Order.query.filter(Order.user_id.in_(ids),Order.telegram_id.isnot(None)).all())
@@ -2905,10 +2906,16 @@ def client_migration_notice_worker():
     recipients=([("email",e) for e in sorted(emails)] if key and sender else [])+([("telegram",t) for t in sorted(chats) if t.isdigit()] if token else [])
     for channel,recipient in recipients:
      rid=channel+":"+recipient
-     if db.session.get(ClientMigrationNotice,rid): continue
+     existing=db.session.get(ClientMigrationNotice,rid)
+     if existing and existing.status!="failed": continue
      try:
-      db.session.add(ClientMigrationNotice(recipient_key=rid,status="claimed"))
-      db.session.commit()
+      if existing:
+       claimed=ClientMigrationNotice.query.filter_by(recipient_key=rid,status="failed").update({"status":"claimed"})
+       db.session.commit()
+       if not claimed: continue
+      else:
+       db.session.add(ClientMigrationNotice(recipient_key=rid,status="claimed"))
+       db.session.commit()
      except IntegrityError:
       db.session.rollback(); continue
      try:
@@ -2916,8 +2923,12 @@ def client_migration_notice_worker():
        import hashlib
        response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-client-migration-20261209-"+hashlib.sha256(recipient.encode()).hexdigest()},json={"from":sender,"to":[recipient],"subject":"FlankVPN — важное обновление приложений","text":message},timeout=15)
       else:
-       response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json={"chat_id":recipient,"text":message,"disable_web_page_preview":True,"reply_markup":{"inline_keyboard":[[{"text":"Скачать приложение","url":"https://flankvpn.ru/connection"}]]}},timeout=15)
+       response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json={"chat_id":recipient,"text":message,"disable_web_page_preview":True,"reply_markup":{"inline_keyboard":[[{"text":"Скачать и инструкция","url":"https://flankvpn.ru/connection"}],[{"text":"Личный кабинет","url":"https://flankvpn.ru/dashboard"}]]}},timeout=15)
+      if channel=="telegram" and response.status_code in (400,403):
+       row=db.session.get(ClientMigrationNotice,rid)
+       row.status="unreachable"; db.session.commit(); continue
       response.raise_for_status()
+      if channel=="telegram" and not response.json().get("ok"): raise RuntimeError("Telegram did not confirm delivery")
       row=db.session.get(ClientMigrationNotice,rid)
       row.status="sent"
       db.session.commit()
