@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Финансы — FlankVPN Admin{% endblock %}
+{% block content %}
+<style>
+.finance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}.finance-box{border:1px solid #7775;border-radius:16px;padding:18px}.finance-box strong{display:block;font-size:clamp(22px,4vw,32px);margin-top:8px;overflow-wrap:anywhere}.finance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}.finance-fields label{display:grid;gap:6px;min-width:0}.finance-fields input,.finance-fields select{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #7777;border-radius:8px;background:transparent;color:inherit;color-scheme:light dark}.finance-table{overflow-x:auto}.finance-table table{width:100%;border-collapse:collapse}.finance-table td,.finance-table th{text-align:left;padding:12px 8px;border-bottom:1px solid #7774;white-space:nowrap}.finance-table td:first-child{white-space:normal;min-width:140px}.finance-good{color:#23b98a}.finance-bad{color:#ef6262}
+</style>
+{% macro rub(n) %}{{ "{:,.2f}".format(n/100).replace(",", " ").replace(".", ",") }} ₽{% endmacro %}
+{% macro fields(e=None) %}
+<div class="finance-fields">
+<label>Название расхода<input name="title" maxlength="160" placeholder="Например, сервер" required value="{{ e.title if e else '' }}"></label>
+<label>Сумма, ₽<input name="amount" type="number" min="0.01" max="1000000000" step="0.01" required value="{{ '%.2f'|format(e.kopecks/100) if e else '' }}"></label>
+<label>Дата первого платежа<input type="date" name="start_date" required value="{{ e.start_date if e else today }}"></label>
+<label>Тип расхода<select name="interval_unit">{% for unit,label in [('once','Разово'),('day','Каждые N дней'),('week','Каждые N недель'),('month','Каждые N месяцев'),('year','Каждые N лет')] %}<option value="{{ unit }}" {% if e and e.interval_unit==unit %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Интервал N<input name="interval_count" type="number" min="1" max="36500" value="{{ e.interval_count if e else 1 }}" required></label>
+<label>Последний день (необязательно)<input name="end_date" type="date" value="{{ e.end_date if e and e.end_date else '' }}"></label>
+</div>
+{% endmacro %}
+{% macro hidden(action) %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="first" value="{{ first }}"><input type="hidden" name="last" value="{{ last }}">{% endmacro %}
+<section class="pagetitle"><div class="eyebrow">FLANKVPN ADMIN / FINANCE</div><h1>Финансы</h1><p>Доходы от подписок, расходы и финансовый результат.</p><div class="actions"><a class="btn secondary" href="{{ url_for('admin_support') }}">Админка</a><a class="btn secondary" href="{{ url_for('admin_statistics') }}">Статистика</a></div></section>
+<section class="order">
+<h2>Период расчёта</h2>
+<form method="get" class="finance-fields"><label>С<input type="date" name="first" required value="{{ first }}"></label><label>По<input type="date" name="last" required value="{{ last }}"></label><button class="btn primary">Рассчитать</button></form>
+<div class="actions" style="margin-top:12px"><button type="button" class="btn secondary" data-range="day">Сегодня</button><button type="button" class="btn secondary" data-range="week">7 дней</button><button type="button" class="btn secondary" data-range="month">Этот месяц</button><button type="button" class="btn secondary" data-range="year">Этот год</button></div>
+<div class="finance-grid">
+<div class="finance-box">Выручка · {{ order_count }} заказов<strong>{{ rub(revenue) }}</strong></div>
+<div class="finance-box">Расходы по графику<strong>{{ rub(costs) }}</strong></div>
+<div class="finance-box">Результат за период<strong class="{{ 'finance-good' if net>=0 else 'finance-bad' }}">{{ '+' if net>0 else '' }}{{ rub(net) }}</strong></div>
+<div class="finance-box">Расходы до сегодня<strong>{{ rub(actual_costs) }}</strong></div>
+<div class="finance-box">Результат до сегодня<strong class="{{ 'finance-good' if actual_net>=0 else 'finance-bad' }}">{{ '+' if actual_net>0 else '' }}{{ rub(actual_net) }}</strong></div>
+</div><p class="muted">Выручка — сумма успешно активированных заказов, включая платный пробный период, по дате создания заказа (МСК). Расходы рассчитываются по введённому графику, не по банковским транзакциям. Будущая выручка не прогнозируется. Комиссии, возвраты и налоги автоматически не учитываются.</p>
+</section>
+<section class="order"><h2>Добавить расход</h2><form method="post">{{ hidden('add') }}{{ fields() }}<p><button class="btn primary">Сохранить расход</button></p></form><p class="muted">Например: 500 ₽ каждые 3 дня, 1 500 ₽ каждый месяц или 10 000 ₽ разово. Для ежемесячных платежей с 29–31 числа используется последний день короткого месяца.</p></section>
+<section class="order"><h2>Все расходы</h2><div class="finance-table"><table><thead><tr><th>Название</th><th>Сумма за платёж</th><th>Платежей в периоде</th><th>Итого</th><th>Действия</th></tr></thead><tbody>{% for e,n in details %}<tr><td>{{ e.title }}<div class="muted tiny">{{ e.start_date }}{% if e.end_date %} — {{ e.end_date }}{% endif %} · {% if e.interval_unit=='once' %}Разово{% else %}{{ e.interval_count }} {{ {'day':'дн.','week':'нед.','month':'мес.','year':'г.'}[e.interval_unit] }}{% endif %}</div></td><td>{{ rub(e.kopecks) }}</td><td>{{ n }}</td><td>{{ rub(e.kopecks*n) }}</td><td><form method="post" onsubmit="return confirm('Удалить расход?')">{{ hidden('delete') }}<input type="hidden" name="id" value="{{ e.id }}"><button class="btn secondary">Удалить</button></form></td></tr><tr><td colspan="5"><details><summary>Редактировать {{ e.title }}</summary><form method="post" style="margin-top:12px">{{ hidden('edit') }}<input type="hidden" name="id" value="{{ e.id }}">{{ fields(e) }}<p><button class="btn primary">Сохранить</button></p></form></details></td></tr>{% else %}<tr><td colspan="5">Расходов пока нет.</td></tr>{% endfor %}</tbody></table></div></section>
+<script>
+(()=>{const form=document.querySelector('form[method="get"]'),today=new Date('{{ today }}T12:00:00');if(!form)return;const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{const from=new Date(today),to=new Date(today);switch(b.dataset.range){case 'week':from.setDate(from.getDate()-6);break;case 'month':from.setDate(1);to.setMonth(to.getMonth()+1,0);break;case 'year':from.setMonth(0,1);to.setMonth(11,31);break;}form.elements.first.value=iso(from);form.elements.last.value=iso(to);form.submit()})})();
+</script>
+{% endblock %}
