@@ -256,6 +256,15 @@ class Order(db.Model):
  id=db.Column(db.Integer,primary_key=True); user_id=db.Column(db.Integer,db.ForeignKey("user.id"),nullable=False); nickname=db.Column(db.String(40),nullable=False); email=db.Column(db.String(160),nullable=False); tariff_key=db.Column(db.String(8),nullable=False); amount=db.Column(db.Integer,nullable=False); payment_method=db.Column(db.String(12),nullable=False); status=db.Column(db.String(24),default="awaiting_payment"); created_at=db.Column(db.DateTime,default=datetime.utcnow); subscription_url=db.Column(db.Text); error_message=db.Column(db.Text); requested_days=db.Column(db.Integer); telegram_id=db.Column(db.String(40),nullable=True,index=True); yookassa_payment_id=db.Column(db.String(100),nullable=True,index=True); promo_code=db.Column(db.String(40),nullable=True); discount_percent=db.Column(db.Integer,nullable=False,default=0); requested_devices=db.Column(db.Integer,nullable=False,default=3); traffic_limit_gb=db.Column(db.Integer,nullable=False,default=0)
  user=db.relationship("User",backref=db.backref("orders",lazy=True))
 
+class FinanceExpense(db.Model):
+ id=db.Column(db.Integer,primary_key=True)
+ title=db.Column(db.String(160),nullable=False)
+ kopecks=db.Column(db.BigInteger,nullable=False)
+ start_date=db.Column(db.Date,nullable=False)
+ end_date=db.Column(db.Date,nullable=True)
+ interval_count=db.Column(db.Integer,nullable=False,default=1)
+ interval_unit=db.Column(db.String(12),nullable=False,default="once")
+
 class RegistrationReminder(db.Model):
  email=db.Column(db.String(160),primary_key=True)
  due_at=db.Column(db.DateTime,nullable=False,index=True)
@@ -2196,6 +2205,76 @@ def admin_business():
  if not is_admin(): return redirect(url_for("admin_login"))
  business_requests=BusinessRequest.query.order_by(BusinessRequest.created_at.desc()).all()
  return render_template("admin_business.html",business_requests=business_requests)
+
+def finance_occurrences(expense,first,last):
+ from calendar import monthrange
+ start=expense.start_date
+ last=min(last,expense.end_date) if expense.end_date else last
+ if last<start or last<first: return 0
+ if expense.interval_unit=="once": return int(first<=start<=last)
+ step=expense.interval_count
+ if expense.interval_unit in ("day","week"):
+  step*=7 if expense.interval_unit=="week" else 1
+  lo=max(0,((first-start).days+step-1)//step)
+  hi=(last-start).days//step
+  return max(0,hi-lo+1)
+ step*=12 if expense.interval_unit=="year" else 1
+ def occurrence(n):
+  month=start.year*12+start.month-1+n*step
+  year,m=divmod(month,12); m+=1
+  return start.replace(year=year,month=m,day=min(start.day,monthrange(year,m)[1]))
+ lo=max(0,((first.year-start.year)*12+first.month-start.month)//step)
+ hi=max(0,((last.year-start.year)*12+last.month-start.month)//step)
+ if occurrence(lo)<first: lo+=1
+ if occurrence(hi)>last: hi-=1
+ return max(0,hi-lo+1)
+
+@app.route("/admin/finance",methods=["GET","POST"])
+def admin_finance():
+ from datetime import date
+ from decimal import Decimal, InvalidOperation
+ if not is_admin(): return redirect(url_for("admin_login"))
+ today=(datetime.utcnow()+timedelta(hours=3)).date()
+ try:
+  first=date.fromisoformat(request.values.get("first") or today.replace(day=1).isoformat())
+  last=date.fromisoformat(request.values.get("last") or today.isoformat())
+  if last<first or (last-first).days>36600: raise ValueError()
+ except ValueError:
+  flash("Проверь даты периода.","error")
+  return redirect(url_for("admin_finance"))
+ if request.method=="POST":
+  try:
+   action=request.form.get("action","add")
+   if action=="delete":
+    item=db.session.get(FinanceExpense,int(request.form.get("id","0")))
+    if item: db.session.delete(item)
+   elif action in ("add","edit"):
+    title=(request.form.get("title") or "").strip()
+    amount=Decimal(request.form.get("amount","").replace(",","."))
+    start=date.fromisoformat(request.form.get("start_date",""))
+    end=date.fromisoformat(request.form["end_date"]) if request.form.get("end_date") else None
+    unit=request.form.get("interval_unit","once")
+    step=int(request.form.get("interval_count","1"))
+    if not title or len(title)>160 or not amount.is_finite() or not 0<amount<=1000000000 or amount!=amount.quantize(Decimal("0.01")) or unit not in ("once","day","week","month","year") or not 1<=step<=36500 or (end and end<start): raise ValueError()
+    item=db.session.get(FinanceExpense,int(request.form.get("id","0"))) if action=="edit" else FinanceExpense()
+    if not item: raise ValueError()
+    item.title=title; item.kopecks=int(amount*100); item.start_date=start; item.end_date=end; item.interval_unit=unit; item.interval_count=step
+    db.session.add(item)
+   else: raise ValueError()
+   db.session.commit()
+   flash("Изменения сохранены.","success")
+  except (ValueError,InvalidOperation,OverflowError):
+   db.session.rollback(); flash("Проверь сумму, даты и периодичность.","error")
+  return redirect(url_for("admin_finance",first=first.isoformat(),last=last.isoformat()))
+ rows=FinanceExpense.query.order_by(FinanceExpense.start_date.desc(),FinanceExpense.id.desc()).all()
+ details=[(e,finance_occurrences(e,first,last)) for e in rows]
+ costs=sum(e.kopecks*n for e,n in details)
+ begin=datetime.combine(first,datetime.min.time())-timedelta(hours=3)
+ finish=datetime.combine(last+timedelta(days=1),datetime.min.time())-timedelta(hours=3)
+ orders=Order.query.filter(Order.status=="active",Order.amount>0,Order.created_at>=begin,Order.created_at<finish)
+ revenue=int(orders.with_entities(func.sum(Order.amount)).scalar() or 0)*100
+ actual_costs=sum(e.kopecks*finance_occurrences(e,first,min(last,today)) for e in rows)
+ return render_template("admin_finance.html",first=first,last=last,today=today,details=details,costs=costs,revenue=revenue,actual_costs=actual_costs,net=revenue-costs,actual_net=revenue-actual_costs,order_count=orders.count())
 
 @app.route("/admin/statistics")
 def admin_statistics():
