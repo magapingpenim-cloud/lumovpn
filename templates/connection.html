@@ -19,24 +19,28 @@ html body .download-card details.device-picker .download-cta {display:flex!impor
   <div class="download-section-heading">
     <div class="eyebrow">ВЫБЕРИ ПРИЛОЖЕНИЕ</div>
     <h2>Скачать приложение</h2>
-    <p>Выбери клиент и установи его на своё устройство.</p>
+    <p>На iPhone и iPad с российским App Store выбирай Karing. На Android и Windows можно использовать Happ или Karing. Если Happ или INCY уже установлены, удалять их не нужно.</p>
   </div>
   <div class="download-grid">
     <article class="download-card">
       <div class="download-card-icon happ-icon"><img src="https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/4a/6f/e2/4a6fe257-11b0-5b12-6084-3b6d50d0925c/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/1200x630wa.png" alt="Логотип HAPP"></div>
       <div class="download-card-copy"><h3>HAPP</h3><p>Клиент для подключения к FlankVPN.</p></div>
       <details class="download-platforms device-picker"><summary class="download-cta">Скачать</summary><div class="device-options">
-        <a class="download-cta" href="https://apps.apple.com/us/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer">iPhone</a>
+        <a class="download-cta" href="https://apps.apple.com/us/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer">iPhone (зарубежный App Store)</a>
         <a class="download-cta" href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" rel="noopener noreferrer">Android</a>
       <a class="download-cta" href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe" target="_blank" rel="noopener noreferrer">Windows (64-bit)</a></div></details>
     </article>
     <article class="download-card">
-      <div class="download-card-icon incy-icon"><img src="https://dl.memuplay.com/new_market/img/llc.itdev.incy.icon.2026-04-02-13-16-02.png" alt="Логотип INCY"></div>
-      <div class="download-card-copy"><h3>INCY</h3><p>Альтернативный клиент для подключения к FlankVPN.</p></div>
+      <div class="download-card-icon" aria-hidden="true" style="font-size:30px;font-weight:800">K</div>
+      <div class="download-card-copy"><h3>Karing</h3><p>Бесплатный клиент. Рекомендуем для iPhone и iPad с российским App Store.</p></div>
       <details class="download-platforms device-picker"><summary class="download-cta">Скачать</summary><div class="device-options">
-        <a class="download-cta" href="https://apps.apple.com/us/app/incy/id6756943388" target="_blank" rel="noopener noreferrer">iPhone</a>
-        <a class="download-cta" href="https://play.google.com/store/apps/details?hl=ru&id=llc.itdev.incy" target="_blank" rel="noopener noreferrer">Android</a>
+        <a class="download-cta" href="https://apps.apple.com/ru/app/karing/id6472431552" target="_blank" rel="noopener noreferrer">iPhone / iPad / Apple TV</a>
+        <a class="download-cta" href="https://karing.app/download" target="_blank" rel="noopener noreferrer">Android / Android TV / Windows / macOS</a>
       </div></details>
+    </article>
+    <article class="download-card">
+      <div class="download-card-copy"><h3>Shadowrocket</h3><p>Платная альтернатива для iPhone, iPad и Apple TV.</p></div>
+      <a class="download-cta" href="https://apps.apple.com/ru/app/shadowrocket/id932747118" target="_blank" rel="noopener noreferrer">App Store</a>
     </article>
   </div>
   <p class="download-safety-note">После установки открой приложение и добавь ссылку подписки из личного кабинета FlankVPN.</p>
@@ -51,7 +55,7 @@ html body .download-card details.device-picker .download-cta {display:flex!impor
     <div class="connection-steps">
       <article class="connection-step"><span>01</span><div><h2>Создай аккаунт</h2><p>Зарегистрируйся по email и подтверди адрес. Новым пользователям доступен пробный период на 10 дней.</p><a href="{{ url_for('register') if not current_user.is_authenticated else url_for('dashboard') }}" class="text-link">{{ 'Перейти в кабинет' if current_user.is_authenticated else 'Создать аккаунт' }}</a></div></article>
       <article class="connection-step"><span>02</span><div><h2>Получи ссылку подписки</h2><p>После активации открой личный кабинет. Скопируй персональную ссылку или используй QR-код.</p><a href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('login') }}" class="text-link">Открыть личный кабинет</a></div></article>
-      <article class="connection-step"><span>03</span><div><h2>Добавь подписку</h2><p>Открой HAPP или INCY, выбери добавление подписки по ссылке и вставь ссылку из кабинета. Также можно отсканировать QR-код.</p></div></article>
+      <article class="connection-step"><span>03</span><div><h2>Добавь подписку</h2><p>Открой Karing или Happ, выбери добавление подписки по ссылке и вставь ссылку из кабинета. В Karing нажми «+» и выбери импорт ссылки из буфера обмена.</p></div></article>
       <article class="connection-step"><span>04</span><div><h2>Подключись</h2><p>Выбери конфигурацию FlankVPN в приложении и нажми «Подключить».</p></div></article>
     </div>
     <aside class="connection-note"><div class="connection-note-icon">✓</div><h2>Готово к работе</h2><p>Безлимитный трафик и до 3 устройств на одну подписку. Ссылка и QR-код всегда доступны в личном кабинете.</p><a class="connection-note-link" href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('register') }}">Открыть кабинет</a></aside>
