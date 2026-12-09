@@ -1,5 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Тарифы — FlankVPN{% endblock %}
+{% block title %}Тарифы — FlankVPN<script>
+(()=>{document.querySelectorAll('input[name="promo_code"]').forEach(input=>{const form=input.form,output=document.getElementById('promo-result-'+form.elements.tariff.value);let seq=0,timer;input.addEventListener('input',()=>{clearTimeout(timer);const current=++seq;output.textContent='';const code=input.value.trim();if(!code)return;timer=setTimeout(async()=>{try{const res=await fetch('{{ url_for("promo_preview") }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':form.elements.csrf_token.value},body:JSON.stringify({code:code,promo_code:code,tariff:form.elements.tariff.value})});const data=await res.json();if(current===seq)output.textContent=data.ok?'Промокод принят. Скидка будет учтена при оплате.':(data.message||'Проверь промокод.');}catch(e){if(current===seq)output.textContent='Промокод будет проверен при оформлении.';}},350);});});})();
+</script>
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="eyebrow">FLANKVPN / ТАРИФЫ</div>
@@ -16,7 +19,7 @@
     <p class="plan-monthly">≈ {{ (t.price / t.months)|round(0)|int }} ₽ / месяц</p>
     <ul class="plan-features"><li>Безлимитный трафик на весь срок подписки</li><li>Подписка по ссылке и QR-коду</li><li>Инструкции для устройств</li><li>До 3 устройств на личную подписку</li><li>Управление в личном кабинете</li></ul>
     {% if current_user.is_authenticated %}
-      <form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="tariff" value="{{ k }}"><button type="submit" class="plan-select">{% if k == '12' %}Выбрать годовой план{% else %}Выбрать тариф{% endif %}</button></form>
+      <form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tariff" value="{{ k }}"><label style="display:block;margin:12px 0 6px" for="promo-{{ k }}">Промокод</label><input id="promo-{{ k }}" name="promo_code" maxlength="40" placeholder="Введи промокод" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #7777;border-radius:10px;background:transparent;color:inherit;margin-bottom:8px"><p class="tiny muted" aria-live="polite" id="promo-result-{{ k }}"></p><button type="submit" class="plan-select">{% if k == '12' %}Выбрать годовой план{% else %}Выбрать тариф{% endif %}</button></form>
     {% else %}
       <a class="plan-select" href="{{ url_for('register') }}">Выбрать тариф</a>
     {% endif %}
