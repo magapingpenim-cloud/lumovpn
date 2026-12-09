@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Отзывы — FlankVPN{% endblock %}
+{% block content %}
+<section class="page-hero"><div class="eyebrow">FLANKVPN / ОТЗЫВЫ</div><h1>Отзывы клиентов</h1><p>Расскажи о своём опыте подключения. Нам важна любая оценка.</p></section>
+<section class="card" style="padding:24px;margin:16px 0">
+<h2>Оставить отзыв</h2>
+{% if current_user.is_authenticated %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="rating">Оценка</label><select id="rating" name="rating" required style="display:block;margin:10px 0;padding:10px">{% for n in [5,4,3,2,1] %}<option value="{{ n }}" {% if own and own.rating==n %}selected{% endif %}>{{ n }} из 5</option>{% endfor %}</select><label for="body">Твой отзыв</label><textarea id="body" name="body" required minlength="5" maxlength="1000" rows="5" style="display:block;width:100%;box-sizing:border-box;margin:10px 0">{{ own.body if own else '' }}</textarea><button class="btn primary" type="submit">Отправить отзыв</button></form>{% if own and not own.approved %}<p>Отзыв ожидает модерации.</p>{% endif %}
+{% else %}<a class="btn primary" href="{{ url_for('login') }}">Войти и оставить отзыв</a>{% endif %}
+</section>
+{% for item in reviews %}<article class="card" style="padding:20px;margin:12px 0;overflow-wrap:anywhere"><strong aria-label="{{ item.rating }} из 5">{{ '★' * item.rating }}{{ '☆' * (5-item.rating) }}</strong><p style="white-space:pre-wrap">{{ item.body }}</p><small>{{ item.created_at.strftime('%d.%m.%Y') }} · Клиент FlankVPN</small></article>{% else %}<p>Опубликованных отзывов пока нет.</p>{% endfor %}
+{% if admin %}<section><h2>Модерация отзывов</h2>{% for item in pending %}<article class="card" style="padding:16px;margin:12px 0"><p>{{ item.rating }}/5 · {{ 'Опубликован' if item.approved else 'Не опубликован' }}</p><p style="overflow-wrap:anywhere">{{ item.body }}</p><form method="post" action="{{ url_for('moderate_review',uid=item.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" name="action" value="approve">Опубликовать</button> <button class="btn" name="action" value="hide">Скрыть</button></form></article>{% endfor %}</section>{% endif %}
+{% endblock %}
