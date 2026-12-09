@@ -292,6 +292,26 @@ def reserve_trial(user,telegram_id=None):
  except IntegrityError:
   return False
 
+class CustomerReview(db.Model):
+ user_id=db.Column(db.Integer,db.ForeignKey("user.id"),primary_key=True)
+ rating=db.Column(db.Integer,nullable=False)
+ body=db.Column(db.String(1000),nullable=False)
+ created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+ approved=db.Column(db.Boolean,default=False,nullable=False)
+
+def save_customer_review(user,rating,body):
+ if not user or not Order.query.filter_by(user_id=user.id,status="active").first():
+  return "Отзыв доступен после активации подписки."
+ if not 1<=rating<=5 or not 5<=len(body)<=1000:
+  return "Укажи оценку от 1 до 5 и текст от 5 до 1000 символов."
+ row=db.session.get(CustomerReview,user.id)
+ if not row:
+  row=CustomerReview(user_id=user.id)
+  db.session.add(row)
+ row.rating=rating; row.body=body; row.approved=False; row.created_at=datetime.utcnow()
+ db.session.commit()
+ return None
+
 class ClientMigrationNotice(db.Model):
  recipient_key=db.Column(db.String(200),primary_key=True)
  status=db.Column(db.String(20),nullable=False,default="claimed")
@@ -969,6 +989,31 @@ def referral_landing(code):
  session["referral_referrer_id"]=referrer.id
  return redirect(url_for("register"))
 
+@app.route("/reviews",methods=["GET","POST"])
+def reviews():
+ if request.method=="POST":
+  if not current_user.is_authenticated: return redirect(url_for("login"))
+  try: rating=int(request.form.get("rating","0"))
+  except ValueError: rating=0
+  error=save_customer_review(current_user,rating,(request.form.get("body") or "").strip())
+  flash(error or "Спасибо! Отзыв отправлен на модерацию.","error" if error else "success")
+  return redirect(url_for("reviews"))
+ rows=CustomerReview.query.filter_by(approved=True).order_by(CustomerReview.created_at.desc()).limit(100).all()
+ own=db.session.get(CustomerReview,current_user.id) if current_user.is_authenticated else None
+ pending=CustomerReview.query.order_by(CustomerReview.created_at.desc()).limit(100).all() if is_admin() else []
+ return render_template("reviews.html",reviews=rows,own=own,pending=pending,admin=is_admin())
+
+@app.route("/admin/reviews/<int:uid>",methods=["POST"])
+def moderate_review(uid):
+ if not is_admin(): abort(403)
+ row=db.session.get(CustomerReview,uid)
+ if row:
+  if request.form.get("action")=="approve": row.approved=True
+  elif request.form.get("action")=="hide": row.approved=False
+  else: abort(400)
+  db.session.commit()
+ return redirect(url_for("reviews"))
+
 @app.route("/referrals")
 @login_required
 def referrals():
@@ -1098,13 +1143,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 10 дней за 39 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 10 дней за 39 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 39 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons=[[{"text":"🎁 Получить 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
@@ -1224,6 +1269,21 @@ def process_telegram_update(update,token):
    send("Ты пришёл по приглашению! Выбери тариф. После первой оплаты обычной подписки твой друг получит 10 дней VPN.",keyboard=False,inline=main_buttons())
   else:
    send("Приглашения действуют для новых аккаунтов.",keyboard=False,inline=main_buttons())
+  return {"ok":True}
+ if callback_data=="reviews_menu" or cmd=="/reviews":
+  rows=CustomerReview.query.filter_by(approved=True).order_by(CustomerReview.created_at.desc()).limit(4).all()
+  message="⭐ Отзывы о FlankVPN"
+  for row in rows: message+="\n\n"+("★"*row.rating)+("☆"*(5-row.rating))+"\n"+row.body[:350]
+  if not rows: message+="\n\nОпубликованных отзывов пока нет."
+  message+="\n\nЧтобы оставить или обновить отзыв, отправь:\n/review 5 Твой отзыв"
+  send(message,keyboard=False,inline=[[{"text":"Все отзывы","url":"https://flankvpn.ru/reviews"}],*back_buttons()])
+  answer_callback(); return {"ok":True}
+ if cmd=="/review":
+  parts=arg.split(maxsplit=1)
+  try: rating=int(parts[0])
+  except (ValueError,IndexError): rating=0
+  error=save_customer_review(bot_user(),rating,parts[1].strip() if len(parts)>1 else "")
+  send(error or "Спасибо! Отзыв отправлен на модерацию.",keyboard=False,inline=back_buttons())
   return {"ok":True}
  if callback_data=="invite_friend" or cmd=="/invite":
   user=bot_user(True)
