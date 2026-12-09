@@ -2393,6 +2393,11 @@ def send_subscription_notice_email(user, expiry, days_left):
  cabinet_url="https://flankvpn.ru/dashboard"
  support_url="https://flankvpn.ru/support"
  bot_url="https://t.me/flankvpn_bot"
+ promo=PromoCode.query.filter_by(code="KOTIK",active=True).first()
+ promo_text=""
+ if promo and 1<=promo.discount_percent<=90 and (not promo.expires_at or promo.expires_at>=datetime.utcnow()) and not PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first() and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
+  promo_text=f"🐱 Котик дарит скидку {promo.discount_percent}% на продление обычного тарифа! Введи KOTIK при оплате на сайте или в боте. Промокод действует один раз."
+ promo_html=f'<div style="background:#f1faf6;border:1px solid #cce5d8;border-radius:12px;padding:16px;margin:0 0 18px;color:#171a18"><strong>{escape(promo_text)}</strong></div>' if promo_text else ""
  html_body=f"""
  <!doctype html><html lang="ru"><body style="margin:0;padding:0;background:#f4f5f3;color:#171a18;font-family:Arial,Helvetica,sans-serif">
  <div style="max-width:600px;margin:0 auto;padding:30px 14px">
@@ -2411,6 +2416,7 @@ def send_subscription_notice_email(user, expiry, days_left):
    </div>
    <div style="padding:24px 28px 30px">
     <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#59635d">Продление добавляется к твоей текущей подписке. Используй тот же аккаунт FlankVPN — повторно устанавливать приложение и добавлять новую ссылку не нужно.</p>
+    {promo_html}
     <a href="{tariffs_url}" style="display:block;text-align:center;padding:16px 18px;border-radius:999px;background:#171a18;color:#fff;text-decoration:none;font-weight:700;font-size:15px">{action_label}</a>
     <p style="margin:22px 0 8px;font-size:14px;font-weight:700;color:#171a18">Нужна помощь?</p>
     <p style="margin:0;font-size:14px;line-height:1.7;color:#59635d">Telegram: <a href="{bot_url}" style="color:#171a18">@flankvpn_bot</a><br>Поддержка: <a href="{support_url}" style="color:#171a18">написать нам на сайте</a><br>Личный кабинет: <a href="{cabinet_url}" style="color:#171a18">flankvpn.ru/dashboard</a></p>
@@ -2420,6 +2426,7 @@ def send_subscription_notice_email(user, expiry, days_left):
  </div></body></html>
  """
  text_body=(f"FlankVPN: {headline}. Привет, {user.nickname}! {detail} Осталось: {remaining}. Продлить: {tariffs_url}. Telegram: {bot_url}. Поддержка: {support_url}")
+ if promo_text: text_body+=" "+promo_text
  try:
   response=requests.post("https://api.resend.com/emails",
    headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json",
@@ -2447,7 +2454,7 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
  if promo and (not promo.expires_at or promo.expires_at>=datetime.utcnow()):
   used=PromoCodeRedemption.query.filter_by(user_id=user.id,promo_code_id=promo.id).first()
   if not used and (promo.usage_limit is None or PromoCodeRedemption.query.filter_by(promo_code_id=promo.id).count()<promo.usage_limit):
-   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> при оплате в боте. Промокод: <code>KOTIK</code>"
+   message+=f"\n\n🎁 Скидка <b>{promo.discount_percent}%</b> на продление обычного тарифа на сайте или в боте. Промокод: <code>KOTIK</code> (один раз)."
  try:
   response=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",
    json={"chat_id":str(chat_id),"text":message,
