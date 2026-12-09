@@ -88,7 +88,7 @@ def send_welcome_email(user):
  if not _admin_mail_slots.acquire(blocking=False): return
  def deliver():
   try:
-   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней за 39 ₽: https://flankvpn.ru/trial. Установи Happ или INCY, получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней за 39 ₽, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней за 39 ₽</a></p><p>Установи Happ или INCY, получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
+   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней за 39 ₽: https://flankvpn.ru/trial. Установи Karing (iPhone) или Happ (Android / Windows), получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней за 39 ₽, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней за 39 ₽</a></p><p>Установи Karing (iPhone) или Happ (Android / Windows), получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
    response.raise_for_status()
   except Exception as exc:
    app.logger.warning("Welcome email failed: %s",type(exc).__name__)
@@ -1099,7 +1099,7 @@ def process_telegram_update(update,token):
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
-  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 39 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи Happ или INCY.\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
+  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 39 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи Karing (iPhone) или Happ (Android / Windows).\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
   buttons=[[{"text":"🎁 Получить 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
   try:
@@ -1115,7 +1115,7 @@ def process_telegram_update(update,token):
   from html import escape
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Happ или INCY.\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=[[{"text":"📱 Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
+  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи Karing (iPhone) или Happ (Android / Windows).\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=[[{"text":"📱 Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1181,7 +1181,7 @@ def process_telegram_update(update,token):
     Thread(target=track_and_release,daemon=True).start()
   return {"ok":True}
  if callback_data=="about_vpn":
-  send("🎁 10 дней за 39 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Happ или INCY.",keyboard=False,inline=[[{"text":"🔑 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  send("🎁 10 дней за 39 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через Karing (iPhone) или Happ (Android / Windows).",keyboard=False,inline=[[{"text":"🔑 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   answer_callback()
   return {"ok":True}
  if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
@@ -1386,7 +1386,7 @@ def process_telegram_update(update,token):
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
-   send("🎁 Попробуй FlankVPN на 10 дней за 39 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через Happ или INCY.\n\nРегистрация по email не нужна. Оплата через ЮKassa.",keyboard=False,inline=[[{"text":"🔑 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+   send("🎁 Попробуй FlankVPN на 10 дней за 39 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через Karing (iPhone) или Happ (Android / Windows).\n\nРегистрация по email не нужна. Оплата через ЮKassa.",keyboard=False,inline=[[{"text":"🔑 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
@@ -2641,7 +2641,7 @@ def telegram_startup_setup():
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
   ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4}),
-  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней за 39 ₽, безлимитный трафик и до 3 устройств. Подключение через Happ или INCY. Нажми Start, чтобы начать."}),
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней за 39 ₽, безлимитный трафик и до 3 устройств. Подключение через Karing (iPhone) или Happ (Android / Windows). Нажми Start, чтобы начать."}),
   ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней за 39 ₽. Безлимитный трафик, до 3 устройств."})
  ]
  for attempt in range(5):
