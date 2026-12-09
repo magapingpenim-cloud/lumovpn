@@ -189,7 +189,7 @@ html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:
           <a href="{{ url_for('tariffs') }}">Тарифы</a>
           <a href="{{ url_for('business') }}">Для бизнеса</a>
           <a href="{{ url_for('connection') }}">Подключение</a>
-          <a href="{{ url_for('support') }}">Поддержка</a>
+          <a href="{{ url_for('support') }}">Поддержка</a><a href="{{ url_for('reviews') }}">Отзывы</a>{% if current_user.is_authenticated %}<a href="{{ url_for('referrals') }}">Пригласить друга</a>{% endif %}
           {% if current_user.is_authenticated %}
             <a href="{{ url_for('dashboard') }}">Моя подписка</a>
             <a href="{{ url_for('settings') }}">Настройки</a>
@@ -209,7 +209,7 @@ html[data-flank-theme] body.home-layout .flank-landing .landing-secondary{color:
         <a class="{{ 'active' if request.endpoint == 'tariffs' else '' }}" href="{{ url_for('tariffs') }}">Тарифы</a>
         <a class="{{ 'active' if request.endpoint in ['business','admin_business'] else '' }}" href="{{ url_for('business') }}">Для бизнеса</a>
         <a class="{{ 'active' if request.endpoint == 'connection' else '' }}" href="{{ url_for('connection') }}">Подключение</a>
-        <a class="{{ 'active' if request.endpoint in ['support','my_support'] else '' }}" href="{{ url_for('support') }}">Поддержка</a>
+        <a class="{{ 'active' if request.endpoint in ['support','my_support'] else '' }}" href="{{ url_for('support') }}">Поддержка</a><a href="{{ url_for('reviews') }}">Отзывы</a>{% if current_user.is_authenticated %}<a href="{{ url_for('referrals') }}">Пригласить друга</a>{% endif %}
       </nav>
       <div class="nav-actions"><button type="button" id="flank-lang" aria-label="Language">RU</button>
         {% if current_user.is_authenticated %}
