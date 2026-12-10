@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Контакты — FlankVPN Admin{% endblock %}
+{% block content %}
+<section class="pagetitle"><h1>Контакты пользователей</h1><p class="muted">Всего: {{ rows|length }}. Данные доступны только администратору.</p><a class="btn secondary" href="{{ url_for('admin_support') }}">Назад в админку</a></section>
+<input id="contact-search" type="search" placeholder="Поиск по @username, ID или почте" style="width:100%;padding:12px;margin:12px 0;box-sizing:border-box">
+{% for r in rows %}
+<article class="order contact-row" style="overflow-wrap:anywhere">
+<b>{{ '@' ~ r.username if r.username else 'Username неизвестен' }}</b>
+<p>Telegram ID: {{ r.tid or 'Не привязан' }}</p>
+<p>Email: {{ r.email or 'Не привязан' }}</p>
+<div class="actions">
+{% if r.username %}<a class="btn primary" href="https://t.me/{{ r.username }}" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>{% elif r.tid %}<a class="btn secondary" href="tg://user?id={{ r.tid }}">Открыть по ID</a>{% endif %}
+{% if r.email %}<a class="btn secondary" href="mailto:{{ r.email }}">Написать на почту</a>{% endif %}
+</div></article>
+{% else %}<p>Контактов пока нет.</p>{% endfor %}
+<script>document.getElementById('contact-search').addEventListener('input',function(){const q=this.value.toLowerCase();document.querySelectorAll('.contact-row').forEach(el=>{el.hidden=!el.textContent.toLowerCase().includes(q);});});</script>
+{% endblock %}
