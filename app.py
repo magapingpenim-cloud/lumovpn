@@ -274,6 +274,10 @@ def stars_admin():
   return redirect(url_for("stars_admin"))
  return render_template("giveaway_admin.html",contest=contest,count=len(entries),eligible=len(eligible))
 
+class TelegramContact(db.Model):
+ telegram_id=db.Column(db.String(40),primary_key=True)
+ username=db.Column(db.String(64),nullable=True)
+
 class BotVisitor(db.Model):
  telegram_id=db.Column(db.String(40),primary_key=True)
  created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
@@ -1179,6 +1183,20 @@ def process_telegram_update(update,token):
  callback_data=(callback.get("data") or "").strip()
  if not chat_id or not telegram_id or (not text_in and not callback_data):
   return {"ok":True}
+ if chat.get("type")=="private" and telegram_id.isdigit():
+  try:
+   username=str(from_user.get("username") or "")
+   username=username if username.isascii() and username.replace("_","").isalnum() and len(username)<=64 else None
+   contact=db.session.get(TelegramContact,telegram_id)
+   if not contact:
+    db.session.add(TelegramContact(telegram_id=telegram_id,username=username))
+    db.session.commit()
+   elif contact.username!=username:
+    contact.username=username
+    db.session.commit()
+  except Exception:
+   db.session.rollback()
+   app.logger.exception("Telegram contact update failed")
  if not callback and message.get("date"):
   app.logger.warning("Telegram inbound update=%s delivery_age=%.2fs",update.get("update_id"),max(0,time.time()-float(message["date"])))
  def answer_callback(text_out=""):
@@ -2242,6 +2260,33 @@ def admin_login():
 def admin_orders():
  if not is_admin(): return redirect(url_for("admin_login"))
  return redirect(url_for("admin_support"))
+@app.route("/admin/contacts")
+def admin_contacts():
+ if not is_admin(): return redirect(url_for("admin_login"))
+ contacts={x.telegram_id:x.username for x in TelegramContact.query.all()}
+ ids={x.telegram_id for x in BotVisitor.query.all()} | set(contacts)
+ linked={x.telegram_id:x.user_id for x in TelegramAccount.query.all()}
+ ids.update(linked)
+ orders={}
+ for o in Order.query.filter(Order.telegram_id.isnot(None)).order_by(Order.id.desc()).all():
+  if o.telegram_id and o.telegram_id.isdigit(): orders.setdefault(o.telegram_id,o.user_id)
+ ids.update(orders)
+ users={u.id:u for u in User.query.all()}
+ rows=[]
+ seen=set()
+ def real_email(u):
+  return u.email if u and u.email and not u.email.endswith("@telegram.flankvpn.local") else None
+ for tid in sorted(ids):
+  if not tid or not tid.isdigit(): continue
+  uid=linked.get(tid,orders.get(tid))
+  u=users.get(uid)
+  if uid: seen.add(uid)
+  rows.append(dict(tid=tid,username=contacts.get(tid),email=real_email(u)))
+ for uid,u in users.items():
+  if uid not in seen and real_email(u):
+   rows.append(dict(tid=None,username=None,email=real_email(u)))
+ return render_template("admin_contacts.html",rows=rows)
+
 @app.route("/admin/subscriptions",methods=["GET","POST"])
 @limiter.limit("10 per minute",methods=["POST"])
 def admin_generate_subscription():
