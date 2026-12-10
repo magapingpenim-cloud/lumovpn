@@ -220,6 +220,41 @@ def send_subscription_email(order):
  except Exception:
   app.logger.exception("Failed to email subscription for order %s to %s.",order.id,order.email)
   return False
+class StarsEntry(db.Model):
+ telegram_id=db.Column(db.String(40),primary_key=True)
+ user_id=db.Column(db.Integer,nullable=False,unique=True,index=True)
+ created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+
+class StarsContest(db.Model):
+ id=db.Column(db.Integer,primary_key=True)
+ winner=db.Column(db.String(40),nullable=True)
+
+def stars_active(user):
+ return bool(user and user.subscription_expires_at and user.subscription_expires_at>datetime.utcnow())
+
+def stars_user(tid):
+ linked=TelegramAccount.query.filter_by(telegram_id=tid).first()
+ return db.session.get(User,linked.user_id) if linked else User.query.filter_by(email="telegram_"+tid+"@telegram.flankvpn.local").first()
+
+@app.route("/giveaway")
+def stars_giveaway():
+ return render_template("giveaway.html", contest=db.session.get(StarsContest,1))
+
+@app.route("/admin/giveaway",methods=["GET","POST"])
+def stars_admin():
+ if not is_admin(): return redirect(url_for("admin_login"))
+ contest=db.session.get(StarsContest,1)
+ entries=StarsEntry.query.all()
+ eligible=[e for e in entries if stars_active(stars_user(e.telegram_id))]
+ if request.method=="POST" and not contest and eligible:
+  winner=secrets.choice(eligible).telegram_id
+  db.session.add(StarsContest(id=1,winner=winner))
+  from sqlalchemy.exc import IntegrityError
+  try: db.session.commit()
+  except IntegrityError: db.session.rollback()
+  return redirect(url_for("stars_admin"))
+ return render_template("giveaway_admin.html",contest=contest,count=len(entries),eligible=len(eligible))
+
 class BotVisitor(db.Model):
  telegram_id=db.Column(db.String(40),primary_key=True)
  created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
@@ -1139,6 +1174,8 @@ def process_telegram_update(update,token):
    inline=[list(row) for row in inline]
    if any(button.get("callback_data") in ("main_menu","my_subscription","show_tariffs") for row in inline for button in row) and not any(button.get("callback_data")=="invite_friend" for row in inline for button in row):
     inline.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
+   if any(b.get("callback_data")=="main_menu" for row in inline for b in row) and not any(b.get("callback_data")=="stars_giveaway" for row in inline for b in row):
+    inline.append([{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}])
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
@@ -1160,6 +1197,7 @@ def process_telegram_update(update,token):
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 39 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
   buttons=[[{"text":"🎁 Получить 10 дней за 39 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
+  buttons.append([{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
@@ -1217,6 +1255,25 @@ def process_telegram_update(update,token):
      db.session.add(BotVisitor(telegram_id=telegram_id)); db.session.commit()
   except Exception:
    app.logger.warning("Telegram visitor tracking failed")
+ if callback_data in ("stars_giveaway","stars_join") or (cmd=="/start" and arg=="stars800") or cmd=="/giveaway":
+  contest=db.session.get(StarsContest,1)
+  user=stars_user(telegram_id)
+  entry=db.session.get(StarsEntry,telegram_id)
+  if contest:
+   send("Розыгрыш завершён. "+("Ты победил! Обратись в поддержку." if contest.winner==telegram_id else "Спасибо за участие!"),keyboard=False,inline=back_buttons())
+  elif not stars_active(user):
+   send("⭐ Розыгрыш 800 Telegram Stars! Для участия нужна действующая подписка FlankVPN.",keyboard=False,inline=[[{"text":"Оформить подписку","callback_data":"show_tariffs"}],[{"text":"Войти / Регистрация","callback_data":"email_account"}],*back_buttons()])
+  elif entry or StarsEntry.query.filter_by(user_id=user.id).first():
+   send("Ты уже участвуешь в розыгрыше 800 звёзд! Сохраняй подписку активной до итогов.",keyboard=False,inline=back_buttons())
+  elif callback_data=="stars_join":
+   from sqlalchemy.exc import IntegrityError
+   db.session.add(StarsEntry(telegram_id=telegram_id,user_id=user.id))
+   try: db.session.commit()
+   except IntegrityError: db.session.rollback()
+   send("⭐ Ты участвуешь! Приз — 800 звёзд. Подписка должна быть активна до итогов.",keyboard=False,inline=back_buttons())
+  else:
+   send("⭐ Розыгрыш 800 звёзд! Один победитель, одна заявка. Подписка должна быть активна на момент итогов.",keyboard=False,inline=[[{"text":"Участвовать","callback_data":"stars_join"}],*back_buttons()])
+  answer_callback(); return {"ok":True}
  # Static informational screens never require a database or provider request.
  if callback_data=="support_info":
   send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.",keyboard=False,inline=back_buttons())
