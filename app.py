@@ -1265,7 +1265,7 @@ def process_telegram_update(update,token):
   if contest:
    send("Розыгрыш завершён. "+("Ты победил! Обратись в поддержку." if contest.winner==telegram_id else "Спасибо за участие!"),keyboard=False,inline=back_buttons())
   elif not stars_active(user):
-   send("⭐ Розыгрыш 800 Telegram Stars! Для участия нужна действующая подписка FlankVPN.",keyboard=False,inline=[[{"text":"Оформить подписку","callback_data":"show_tariffs"}],[{"text":"Войти / Регистрация","callback_data":"email_account"}],*back_buttons()])
+   send("⭐ Розыгрыш 800 Telegram Stars! Для участия нужна действующая подписка FlankVPN и заявка на вступление в наш Telegram-канал. Достаточно отправить заявку, ждать одобрения не нужно! Мы будем очень благодарны за поддержку! 🐱❤️",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Оформить подписку","callback_data":"show_tariffs"}],[{"text":"Войти / Регистрация","callback_data":"email_account"}],*back_buttons()])
   elif entry or StarsEntry.query.filter_by(user_id=user.id).first():
    send("Ты уже участвуешь в розыгрыше 800 звёзд! Сохраняй подписку активной до итогов.",keyboard=False,inline=back_buttons())
   elif callback_data=="stars_join":
@@ -1275,7 +1275,7 @@ def process_telegram_update(update,token):
    except IntegrityError: db.session.rollback()
    send("⭐ Ты участвуешь! Приз — 800 звёзд. Подписка должна быть активна до итогов.",keyboard=False,inline=back_buttons())
   else:
-   send("⭐ Розыгрыш 800 звёзд! Один победитель, одна заявка. Подписка должна быть активна на момент итогов.",keyboard=False,inline=[[{"text":"Участвовать","callback_data":"stars_join"}],*back_buttons()])
+   send("⭐ РОЗЫГРЫШ 800 TELEGRAM STARS\n\n1. Иметь действующую подписку FlankVPN на момент участия и итогов.\n2. Отправить заявку на вступление в наш Telegram-канал.\n\nДостаточно просто отправить заявку, ждать её одобрения не нужно!\n\nМы будем очень благодарны за вашу поддержку нашего проекта! 🐱❤️\n\nВсем удачи!",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Я отправил заявку — участвовать","callback_data":"stars_join"}],*back_buttons()])
   answer_callback(); return {"ok":True}
  # Static informational screens never require a database or provider request.
  if callback_data=="support_info":
