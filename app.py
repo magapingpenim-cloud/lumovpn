@@ -272,7 +272,8 @@ def stars_admin():
   try: db.session.commit()
   except IntegrityError: db.session.rollback()
   return redirect(url_for("stars_admin"))
- return render_template("giveaway_admin.html",contest=contest,count=len(entries),eligible=len(eligible))
+ contact=db.session.get(TelegramContact,contest.winner) if contest and contest.winner else None
+ return render_template("giveaway_admin.html",contest=contest,count=len(entries),eligible=len(eligible),winner_username=contact.username if contact else None)
 
 class TelegramContact(db.Model):
  telegram_id=db.Column(db.String(40),primary_key=True)
