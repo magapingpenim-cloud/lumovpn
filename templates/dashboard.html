@@ -113,8 +113,8 @@
     <div class="panel empty-subscriptions">
       <div class="eyebrow">ПОКА ПУСТО</div>
       <h2>У тебя ещё нет активных подписок</h2>
-      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери пробный период: 10 дней за 39 ₽ или обычный тариф.</p>{% endif %}
-      {% if not orders %}<form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tariff" value="trial"><button class="btn primary full" type="submit">10 дней за 39 ₽</button></form>{% endif %}<a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
+      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери пробный период: 10 дней за 10 ₽ или обычный тариф.</p>{% endif %}
+      {% if not orders %}<form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tariff" value="trial"><button class="btn primary full" type="submit">10 дней за 10 ₽</button></form>{% endif %}<a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
     </div>
   {% endif %}
 </section>
