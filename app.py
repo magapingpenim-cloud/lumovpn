@@ -1221,15 +1221,14 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 10 дней за 10 ₽","callback_data":"about_vpn"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 10 дней за 10 ₽","callback_data":"about_vpn"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 10 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней за 10 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"👤 Войти / Регистрация","callback_data":"email_account"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons=[[{"text":"🎁 Получить 10 дней за 10 ₽","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
-  buttons.append([{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
