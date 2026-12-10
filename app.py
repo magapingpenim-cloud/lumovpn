@@ -223,6 +223,22 @@ def send_subscription_email(order):
 class StarsNotice(db.Model):
  recipient_key=db.Column(db.String(255),primary_key=True)
 
+class StarsChannelRequest(db.Model):
+ telegram_id=db.Column(db.String(40),primary_key=True)
+ created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+
+def stars_channel_verified(tid,token):
+ if db.session.get(StarsChannelRequest,tid): return True
+ channel=os.getenv("STARS_CHANNEL_ID","").strip()
+ if not channel: return False
+ try:
+  response=requests.post("https://api.telegram.org/bot"+token+"/getChatMember",json={"chat_id":channel,"user_id":int(tid)},timeout=(3,5))
+  data=response.json()
+  member=data.get("result") or {}
+  return bool(data.get("ok") and (member.get("status") in ("creator","administrator","member") or (member.get("status")=="restricted" and member.get("is_member"))))
+ except Exception:
+  return False
+
 class StarsEntry(db.Model):
  telegram_id=db.Column(db.String(40),primary_key=True)
  user_id=db.Column(db.Integer,nullable=False,unique=True,index=True)
@@ -248,7 +264,7 @@ def stars_admin():
  if not is_admin(): return redirect(url_for("admin_login"))
  contest=db.session.get(StarsContest,1)
  entries=StarsEntry.query.all()
- eligible=[e for e in entries if stars_active(stars_user(e.telegram_id))]
+ eligible=[e for e in entries if stars_active(stars_user(e.telegram_id)) and stars_channel_verified(e.telegram_id,os.getenv("TELEGRAM_BOT_TOKEN","").strip())]
  if request.method=="POST" and not contest and eligible:
   winner=secrets.choice(eligible).telegram_id
   db.session.add(StarsContest(id=1,winner=winner))
@@ -1138,6 +1154,19 @@ def telegram_webhook(secret):
  return process_telegram_update(request.get_json(silent=True) or {},token)
 
 def process_telegram_update(update,token):
+ join=update.get("chat_join_request")
+ if join:
+  invite=(join.get("invite_link") or {}).get("invite_link","")
+  channel=os.getenv("STARS_CHANNEL_ID","").strip()
+  chat_id=str((join.get("chat") or {}).get("id",""))
+  tid=str((join.get("from") or {}).get("id",""))
+  if tid.isdigit() and ((channel and chat_id==channel) or (not channel and invite=="https://t.me/+4VvUW3AZgpo4NTgy")):
+   from sqlalchemy.exc import IntegrityError
+   if not db.session.get(StarsChannelRequest,tid):
+    db.session.add(StarsChannelRequest(telegram_id=tid))
+    try: db.session.commit()
+    except IntegrityError: db.session.rollback()
+  return {"ok":True}
  import time
  received_at=time.monotonic()
  callback=update.get("callback_query") or {}
@@ -1268,6 +1297,8 @@ def process_telegram_update(update,token):
    send("⭐ Розыгрыш 800 Telegram Stars! Для участия нужна действующая подписка FlankVPN и заявка на вступление в наш Telegram-канал. Достаточно отправить заявку, ждать одобрения не нужно! Мы будем очень благодарны за поддержку! 🐱❤️",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Оформить подписку","callback_data":"show_tariffs"}],[{"text":"Войти / Регистрация","callback_data":"email_account"}],*back_buttons()])
   elif entry or StarsEntry.query.filter_by(user_id=user.id).first():
    send("Ты уже участвуешь в розыгрыше 800 звёзд! Сохраняй подписку активной до итогов.",keyboard=False,inline=back_buttons())
+  elif callback_data=="stars_join" and not stars_channel_verified(telegram_id,token):
+   send("Пока не получили твою заявку на вступление в канал. Отправь её и нажми кнопку проверки ещё раз. Ждать одобрения не нужно! 🐱",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Проверить заявку","callback_data":"stars_join"}],*back_buttons()])
   elif callback_data=="stars_join":
    from sqlalchemy.exc import IntegrityError
    db.session.add(StarsEntry(telegram_id=telegram_id,user_id=user.id))
@@ -2850,7 +2881,7 @@ def telegram_startup_setup():
   return
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
-  ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4}),
+  ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query","chat_join_request"],"max_connections":4}),
   ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней за 39 ₽, безлимитный трафик и до 3 устройств. Подключение через V2Box (iPhone) или v2RayTun / Happ (Android / Windows). Нажми Start, чтобы начать."}),
   ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней за 39 ₽. Безлимитный трафик, до 3 устройств."})
  ]
@@ -2891,8 +2922,8 @@ def telegram_watchdog():
    info=data.get("result") or {}
    pending=info.get("pending_update_count",0)
    app.logger.info("Telegram watchdog pending=%s last_error_date=%s",pending,info.get("last_error_date"))
-   if info.get("url")!=expected:
-    result=requests.post(api+"setWebhook",json={"url":expected,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query"],"max_connections":4},timeout=(3,8))
+   if info.get("url")!=expected or "chat_join_request" not in (info.get("allowed_updates") or []):
+    result=requests.post(api+"setWebhook",json={"url":expected,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query","chat_join_request"],"max_connections":4},timeout=(3,8))
     app.logger.warning("Telegram watchdog restored webhook: %s",bool(result.ok and result.json().get("ok")))
    elif pending:
     app.logger.warning("Telegram watchdog queue pending=%s last_error_date=%s",pending,info.get("last_error_date"))
@@ -2914,7 +2945,7 @@ def telegram_polling_worker():
      time.sleep(5); continue
     ready=True
     app.logger.warning("Telegram long polling started")
-   payload={"timeout":20,"allowed_updates":["message","edited_message","callback_query"]}
+   payload={"timeout":20,"allowed_updates":["message","edited_message","callback_query","chat_join_request"]}
    if offset is not None: payload["offset"]=offset
    response=requests.post(api+"getUpdates",json=payload,timeout=(5,30))
    if response.status_code==409:
