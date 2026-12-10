@@ -2289,6 +2289,7 @@ def admin_contacts():
  for uid,u in users.items():
   if uid not in seen and real_email(u):
    rows.append(dict(tid=None,username=None,email=real_email(u)))
+ rows.sort(key=lambda row:(not bool(row["username"]),not bool(row["email"]),(row["username"] or row["email"] or "").casefold()))
  return render_template("admin_contacts.html",rows=rows)
 
 @app.route("/admin/subscriptions",methods=["GET","POST"])
@@ -3296,5 +3297,51 @@ def stars_notice_worker():
   time.sleep(300)
 
 Thread(target=stars_notice_worker,daemon=True,name="stars-notice").start()
+
+def telegram_contact_sync_worker():
+ import time
+ time.sleep(8)
+ while True:
+  try:
+   token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+   if token:
+    with app.app_context():
+     known={row.telegram_id:row.username for row in TelegramContact.query.all()}
+     ids=set(known)
+     ids.update(row.telegram_id for row in BotVisitor.query.all())
+     ids.update(row.telegram_id for row in TelegramAccount.query.all())
+     ids.update(row[0] for row in db.session.query(Order.telegram_id).filter(Order.telegram_id.isnot(None)).distinct().all())
+    ids=sorted((tid for tid in ids if tid and tid.isascii() and tid.isdigit()),key=lambda tid:(bool(known.get(tid)),tid))
+    with requests.Session() as http:
+     for tid in ids:
+      try:
+       response=http.post("https://api.telegram.org/bot"+token+"/getChat",json={"chat_id":int(tid)},timeout=(4,8))
+       if response.status_code==429:
+        delay=response.json().get("parameters",{}).get("retry_after",30)
+        time.sleep(max(1,min(int(delay),300)))
+        continue
+       if response.status_code==401: break
+       if not response.ok: continue
+       data=response.json()
+       chat=data.get("result") or {}
+       if not data.get("ok") or chat.get("type")!="private" or str(chat.get("id"))!=tid: continue
+       username=str(chat.get("username") or "")
+       username=username if username.isascii() and username.replace("_","").isalnum() and len(username)<=64 else None
+       with app.app_context():
+        row=db.session.get(TelegramContact,tid)
+        if row is None:
+         db.session.add(TelegramContact(telegram_id=tid,username=username))
+        elif row.username==known.get(tid):
+         row.username=username
+        db.session.commit()
+      except Exception as exc:
+       app.logger.warning("Telegram contact sync failed: %s",type(exc).__name__)
+      finally:
+       time.sleep(0.35)
+  except Exception as exc:
+   app.logger.warning("Telegram contact sync cycle failed: %s",type(exc).__name__)
+  time.sleep(21600)
+
+Thread(target=telegram_contact_sync_worker,daemon=True,name="telegram-contact-sync").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
