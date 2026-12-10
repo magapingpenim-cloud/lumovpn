@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Контакты — FlankVPN Admin{% endblock %}
 {% block content %}
-<section class="pagetitle"><h1>Контакты пользователей</h1><p class="muted">Всего: {{ rows|length }}. Данные доступны только администратору.</p><a class="btn secondary" href="{{ url_for('admin_support') }}">Назад в админку</a></section>
+<section class="pagetitle"><h1>Контакты пользователей</h1><p class="muted">Всего: {{ rows|length }} · С юзернеймом: {{ rows|selectattr('username')|list|length }} · С почтой: {{ rows|selectattr('email')|list|length }}. Данные доступны только администратору.</p><p class="muted">Юзернеймы автоматически синхронизируются с Telegram. Контакты с доступным юзернеймом показаны первыми.</p><a class="btn secondary" href="{{ url_for('admin_support') }}">Назад в админку</a> <a class="btn secondary" href="{{ url_for('admin_contacts') }}">Обновить список</a></section>
 <input id="contact-search" type="search" placeholder="Поиск по @username или почте" style="width:100%;padding:12px;margin:12px 0;box-sizing:border-box">
 {% for r in rows %}
 <article class="order contact-row" style="overflow-wrap:anywhere">
