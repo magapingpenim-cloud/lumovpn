@@ -220,6 +220,9 @@ def send_subscription_email(order):
  except Exception:
   app.logger.exception("Failed to email subscription for order %s to %s.",order.id,order.email)
   return False
+class StarsNotice(db.Model):
+ recipient_key=db.Column(db.String(255),primary_key=True)
+
 class StarsEntry(db.Model):
  telegram_id=db.Column(db.String(40),primary_key=True)
  user_id=db.Column(db.Integer,nullable=False,unique=True,index=True)
@@ -1284,7 +1287,7 @@ def process_telegram_update(update,token):
   answer_callback()
   return {"ok":True}
  # Render public menus before database work or payment/provider requests.
- if (cmd=="/start" and not arg.startswith(("web_","link_","payment_","ref_"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
+ if (cmd=="/start" and not arg.startswith(("web_","link_","payment_","ref_","stars800"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
   if callback_data: answer_callback()
   else:
@@ -3146,5 +3149,45 @@ def client_migration_notice_worker():
   time.sleep(300)
 
 Thread(target=client_migration_notice_worker,daemon=True,name="client-migration-notice").start()
+
+def stars_notice_worker():
+ import time,hashlib
+ from sqlalchemy.exc import IntegrityError
+ time.sleep(20)
+ message="⭐ Розыгрыш 800 Telegram Stars от FlankVPN!\n\nУчастие только с действующей подпиской. Один победитель. Участвовать: https://flankvpn.ru/giveaway"
+ while True:
+  try:
+   with app.app_context():
+    if db.session.get(StarsContest,1): return
+    users=User.query.all()
+    emails={u.email.strip().lower() for u in users if u.email and not u.email.endswith("@telegram.flankvpn.local")}
+    chats={str(a.telegram_id) for a in TelegramAccount.query.all()} | {str(v.telegram_id) for v in BotVisitor.query.all()}
+    chats.update(str(o.telegram_id) for o in Order.query.filter(Order.telegram_id.isnot(None)).all())
+    token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+    key=os.getenv("RESEND_API_KEY","").strip()
+    sender=os.getenv("RESEND_FROM_EMAIL","").strip()
+    recipients=([("email",e) for e in sorted(emails)] if key and sender else [])+([("telegram",t) for t in sorted(chats) if t.isdigit()] if token else [])
+    for channel,recipient in recipients:
+     if db.session.get(StarsContest,1): return
+     rid=channel+":"+recipient
+     if db.session.get(StarsNotice,rid): continue
+     try:
+      db.session.add(StarsNotice(recipient_key=rid)); db.session.commit()
+     except IntegrityError:
+      db.session.rollback(); continue
+     try:
+      if channel=="email":
+       resp=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-stars800-"+hashlib.sha256(recipient.encode()).hexdigest()},json={"from":sender,"to":[recipient],"subject":"Розыгрыш 800 звёзд FlankVPN","text":message},timeout=15)
+      else:
+       resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json={"chat_id":recipient,"text":message,"reply_markup":{"inline_keyboard":[[{"text":"⭐ Участвовать","callback_data":"stars_giveaway"}],[{"text":"Оформить подписку","callback_data":"show_tariffs"}]]}},timeout=15)
+      if resp.status_code not in (400,403): resp.raise_for_status()
+     except Exception as exc:
+      app.logger.warning("Stars notice delivery uncertain: %s",type(exc).__name__)
+     time.sleep(0.6)
+  except Exception as exc:
+   app.logger.warning("Stars notice worker failed: %s",type(exc).__name__)
+  time.sleep(300)
+
+Thread(target=stars_notice_worker,daemon=True,name="stars-notice").start()
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=5000,debug=False)
