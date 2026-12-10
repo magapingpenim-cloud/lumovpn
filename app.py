@@ -264,7 +264,7 @@ def stars_admin():
  if not is_admin(): return redirect(url_for("admin_login"))
  contest=db.session.get(StarsContest,1)
  entries=StarsEntry.query.all()
- eligible=[e for e in entries if stars_active(stars_user(e.telegram_id)) and stars_channel_verified(e.telegram_id,os.getenv("TELEGRAM_BOT_TOKEN","").strip())]
+ eligible=[e for e in entries if stars_active(stars_user(e.telegram_id))]
  if request.method=="POST" and not contest and eligible:
   winner=secrets.choice(eligible).telegram_id
   db.session.add(StarsContest(id=1,winner=winner))
@@ -1297,8 +1297,6 @@ def process_telegram_update(update,token):
    send("⭐ Розыгрыш 800 Telegram Stars! Для участия нужна действующая подписка FlankVPN и заявка на вступление в наш Telegram-канал. Достаточно отправить заявку, ждать одобрения не нужно! Мы будем очень благодарны за поддержку! 🐱❤️",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Оформить подписку","callback_data":"show_tariffs"}],[{"text":"Войти / Регистрация","callback_data":"email_account"}],*back_buttons()])
   elif entry or StarsEntry.query.filter_by(user_id=user.id).first():
    send("Ты уже участвуешь в розыгрыше 800 звёзд! Сохраняй подписку активной до итогов.",keyboard=False,inline=back_buttons())
-  elif callback_data=="stars_join" and not stars_channel_verified(telegram_id,token):
-   send("Пока не получили твою заявку на вступление в канал. Отправь её и нажми кнопку проверки ещё раз. Ждать одобрения не нужно! 🐱",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Проверить заявку","callback_data":"stars_join"}],*back_buttons()])
   elif callback_data=="stars_join":
    from sqlalchemy.exc import IntegrityError
    db.session.add(StarsEntry(telegram_id=telegram_id,user_id=user.id))
@@ -1306,7 +1304,7 @@ def process_telegram_update(update,token):
    except IntegrityError: db.session.rollback()
    send("⭐ Ты участвуешь! Приз — 800 звёзд. Подписка должна быть активна до итогов.",keyboard=False,inline=back_buttons())
   else:
-   send("⭐ РОЗЫГРЫШ 800 TELEGRAM STARS\n\n1. Иметь действующую подписку FlankVPN на момент участия и итогов.\n2. Отправить заявку на вступление в наш Telegram-канал.\n\nДостаточно просто отправить заявку, ждать её одобрения не нужно!\n\nМы будем очень благодарны за вашу поддержку нашего проекта! 🐱❤️\n\nВсем удачи!",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Я отправил заявку — участвовать","callback_data":"stars_join"}],*back_buttons()])
+   send("⭐ РОЗЫГРЫШ 800 TELEGRAM STARS\n\n1. Иметь действующую подписку FlankVPN на момент участия и итогов.\n2. Отправить заявку на вступление в наш Telegram-канал.\n\nДостаточно просто отправить заявку, ждать её одобрения не нужно!\n\nМы будем очень благодарны за вашу поддержку нашего проекта! 🐱❤️\n\nВсем удачи!",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Участвовать","callback_data":"stars_join"}],*back_buttons()])
   answer_callback(); return {"ok":True}
  # Static informational screens never require a database or provider request.
  if callback_data=="support_info":
