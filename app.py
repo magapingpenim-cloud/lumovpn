@@ -1225,8 +1225,6 @@ def process_telegram_update(update,token):
    inline=[list(row) for row in inline]
    if any(button.get("callback_data") in ("main_menu","my_subscription","show_tariffs") for row in inline for button in row) and not any(button.get("callback_data")=="invite_friend" for row in inline for button in row):
     inline.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
-   if any(b.get("callback_data")=="main_menu" for row in inline for b in row) and not any(b.get("callback_data")=="stars_giveaway" for row in inline for b in row):
-    inline.append([{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}])
    payload["reply_markup"]={"inline_keyboard":inline}
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
@@ -1339,9 +1337,6 @@ def process_telegram_update(update,token):
  # Render public menus before database work or payment/provider requests.
  if (cmd=="/start" and not arg.startswith(("web_","link_","payment_","ref_","stars800"))) or text_in=="🏠 Главное меню" or callback_data=="main_menu":
   welcome_menu()
-  if not callback_data and not db.session.get(StarsEntry,telegram_id):
-   try: stars_send_notice("telegram",telegram_id)
-   except Exception: db.session.rollback()
   if callback_data: answer_callback()
   else:
    from threading import Thread
@@ -2276,6 +2271,9 @@ def admin_contacts():
   if o.telegram_id and o.telegram_id.isdigit(): orders.setdefault(o.telegram_id,o.user_id)
  ids.update(orders)
  users={u.id:u for u in User.query.all()}
+ telegram_users={u.email:u for u in users.values() if u.email and u.email.endswith("@telegram.flankvpn.local")}
+ active_order_users={uid for (uid,) in db.session.query(Order.user_id).filter(Order.status=="active").distinct().all()}
+ pending_order_users={uid for (uid,) in db.session.query(Order.user_id).filter(Order.status.in_(("awaiting_payment","awaiting_review","processing"))).distinct().all()}
  rows=[]
  seen=set()
  def real_email(u):
@@ -2284,7 +2282,13 @@ def admin_contacts():
  def subscription_info(u):
   expiry=u.subscription_expires_at if u else None
   if expiry is None:
-   return dict(subscription_remaining="Срок неизвестен" if u and (u.h1_client_name or u.h1_subscription_url) else "Нет подписки",subscription_until=None,subscription_state="unknown")
+   if u and (u.h1_client_name or u.h1_subscription_url or u.id in active_order_users):
+    label="VPN оформлен — срок неизвестен"
+   elif u and u.id in pending_order_users:
+    label="VPN пока не активирован — заказ ожидает оплаты или выдачи"
+   else:
+    label="VPN не оформлен"
+   return dict(subscription_remaining=label,subscription_until=None,subscription_state="unknown")
   remaining=(expiry-now).total_seconds()
   until=(expiry+timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")+" МСК"
   if remaining<=0:
@@ -2297,8 +2301,8 @@ def admin_contacts():
  for tid in sorted(ids):
   if not tid or not tid.isdigit(): continue
   uid=linked.get(tid,orders.get(tid))
-  u=users.get(uid)
-  if uid: seen.add(uid)
+  u=users.get(uid) or telegram_users.get("telegram_"+tid+"@telegram.flankvpn.local")
+  if u: seen.add(u.id)
   rows.append(dict(tid=tid,username=contacts.get(tid),email=real_email(u),**subscription_info(u)))
  for uid,u in users.items():
   if uid not in seen and real_email(u):
@@ -3263,7 +3267,7 @@ def stars_send_notice(channel,recipient,day=None):
   db.session.add(StarsNotice(recipient_key=rid)); db.session.commit()
  except IntegrityError:
   db.session.rollback(); return
- message="⭐ Розыгрыш 800 Telegram Stars от FlankVPN!\n\nДля участия нужна действующая подписка. Отправь заявку на вступление в наш канал — ждать одобрения не нужно. Мы будем очень благодарны за поддержку! 🐱❤️\n\nУчаствовать: https://flankvpn.ru/giveaway"
+ message="⭐ Розыгрыш 800 Telegram Stars от FlankVPN!\n\nУчастие добровольное и не требуется для использования VPN или бота. Условия и участие — в разделе розыгрыша. 🐱❤️\n\nУчаствовать: https://flankvpn.ru/giveaway"
  try:
   if channel=="email":
    resp=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-stars-"+hashlib.sha256(rid.encode()).hexdigest()},json={"from":sender,"to":[recipient],"subject":"Розыгрыш 800 звёзд FlankVPN","text":message},timeout=15)
