@@ -2280,15 +2280,29 @@ def admin_contacts():
  seen=set()
  def real_email(u):
   return u.email if u and u.email and not u.email.endswith("@telegram.flankvpn.local") else None
+ now=datetime.utcnow()
+ def subscription_info(u):
+  expiry=u.subscription_expires_at if u else None
+  if expiry is None:
+   return dict(subscription_remaining="Срок неизвестен" if u and (u.h1_client_name or u.h1_subscription_url) else "Нет подписки",subscription_until=None,subscription_state="unknown")
+  remaining=(expiry-now).total_seconds()
+  until=(expiry+timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")+" МСК"
+  if remaining<=0:
+   return dict(subscription_remaining="Подписка истекла",subscription_until=until,subscription_state="expired")
+  days,seconds=divmod(int(remaining),86400)
+  hours,seconds=divmod(seconds,3600)
+  minutes=seconds//60
+  label=f"{days} дн. {hours} ч." if days else (f"{hours} ч. {minutes} мин." if hours else (f"{minutes} мин." if minutes else "Менее 1 мин."))
+  return dict(subscription_remaining=label,subscription_until=until,subscription_state="ending" if remaining<=86400 else "active")
  for tid in sorted(ids):
   if not tid or not tid.isdigit(): continue
   uid=linked.get(tid,orders.get(tid))
   u=users.get(uid)
   if uid: seen.add(uid)
-  rows.append(dict(tid=tid,username=contacts.get(tid),email=real_email(u)))
+  rows.append(dict(tid=tid,username=contacts.get(tid),email=real_email(u),**subscription_info(u)))
  for uid,u in users.items():
   if uid not in seen and real_email(u):
-   rows.append(dict(tid=None,username=None,email=real_email(u)))
+   rows.append(dict(tid=None,username=None,email=real_email(u),**subscription_info(u)))
  rows.sort(key=lambda row:(not bool(row["username"]),not bool(row["email"]),(row["username"] or row["email"] or "").casefold()))
  return render_template("admin_contacts.html",rows=rows)
 

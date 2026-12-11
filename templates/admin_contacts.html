@@ -7,6 +7,8 @@
 <article class="order contact-row" style="overflow-wrap:anywhere">
 <p><b>Telegram:</b> {% if r.username %}<a href="https://t.me/{{ r.username }}" target="_blank" rel="noopener noreferrer">@{{ r.username }}</a>{% else %}{{ 'Юзернейм не указан или ещё не сохранён' if r.tid else 'Не привязан' }}{% endif %}</p>
 <p>Email: {{ r.email or 'Не привязан' }}</p>
+<p><b>Остаток подписки:</b> <strong{% if r.subscription_state == 'expired' %} style="color:#f87171"{% elif r.subscription_state == 'ending' %} style="color:#fbbf24"{% endif %}>{{ r.subscription_remaining }}</strong></p>
+{% if r.subscription_until %}<p class="tiny muted">{{ 'Истекла' if r.subscription_state == 'expired' else 'Действует до' }}: {{ r.subscription_until }}</p>{% endif %}
 <div class="actions">
 {% if r.username %}<a class="btn primary" href="https://t.me/{{ r.username }}" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>{% endif %}
 {% if r.email %}<a class="btn secondary" href="mailto:{{ r.email }}">Написать на почту</a>{% endif %}
