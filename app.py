@@ -1180,7 +1180,7 @@ def telegram_webhook(secret):
 
 def flank_bot_banner(kind):
  if kind=="main":
-  path=os.path.join(app.root_path,"static","flankvpn-menu.png")
+  path=os.path.join(app.root_path,"static","8BFAEFD3-51A3-448B-A7F1-074794B3985A.png")
   try:
    with open(path,"rb") as source:
     image_bytes=source.read(10*1024*1024+1)
