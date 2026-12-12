@@ -191,7 +191,7 @@ def send_subscription_email(order):
   <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dce7f5;border-radius:20px;overflow:hidden">
    <div style="padding:26px 28px;background:#081529;color:#fff">
     <div style="font-size:12px;letter-spacing:3px;color:#8fe1ff;font-weight:bold">FLANKVPN</div>
-    <h1 style="font-size:25px;margin:12px 0 6px">Спасибо за оплату!</h1>\n    <p style="margin:0;color:#d4e3f7">Спасибо, что выбрал FlankVPN. Твой платёж подтверждён, а подписка готова к подключению.</p>
+    <h1 style="font-size:25px;margin:12px 0 6px">{"Бесплатный доступ активирован!" if order.amount==0 else "Спасибо за оплату!"}</h1>\n    <p style="margin:0;color:#d4e3f7">{"Твои 24 часа VPN готовы к подключению." if order.amount==0 else "Спасибо, что выбрал FlankVPN. Твой платёж подтверждён, а подписка готова к подключению."}</p>
     <p style="margin:0;color:#d4e3f7">Заказ #{order.id}</p>
    </div>
    <div style="padding:28px">
@@ -820,7 +820,7 @@ def verify_email():
    funnel_mark("registered",user_id=user.id)
    notify_admin_email("Новая регистрация",f"Аккаунт #{user.id}. Email: {user.email}","registration-"+str(user.id))
    send_welcome_email(user)
-   flash("Аккаунт создан. Пробный период доступен за 10 ₽.","success")
+   flash("Аккаунт создан. Доступен один бесплатный день.","success")
    return redirect(url_for("dashboard"))
   db.session.commit(); flash("Неверный код. Проверь письмо и попробуй ещё раз.","error")
  return render_template("verify.html",email=email)
@@ -1258,13 +1258,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial","style":"success"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🌐 Интернет без ограничений.\n📱 До 3 устройств на подписку.\n💬 Поможем с подключением.\n\nПервый день бесплатно, без карты и регистрации по почте.\n\nВыбери действие:"
-  buttons=[[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  buttons=[[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial","style":"success"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
@@ -1275,10 +1275,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram welcome photo failed: %s",type(exc).__name__)
    send(caption,keyboard=False,inline=buttons)
+ def copy_buttons(order):
+  link=str(order.subscription_url or "") if order else ""
+  return [[{"text":"Скопировать ссылку","copy_text":{"text":link}}]] if 1<=len(link)<=256 else []
  def send_access(order,title):
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  send("<b>"+escape(title)+"</b>\n\nНажми «Подключиться», выбери устройство и следуй инструкции. При продлении ссылка останется прежней.\n\n🔑 <b>Твой ключ (нажми, чтобы скопировать):</b>\n<code>"+escape(str(order.subscription_url))+"</code>",keyboard=False,inline=[[{"text":"🔗 Подключиться","callback_data":"connect_menu"},{"text":"QR-код","callback_data":"subscription_qr"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],[{"text":"Продлить","callback_data":"show_tariffs"}],[{"text":"Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
+  send("<b>"+escape(title)+"</b>\n\nНажми «Подключиться», выбери устройство и следуй инструкции. При продлении ссылка останется прежней.\n\n🔑 <b>Твой ключ (нажми, чтобы скопировать):</b>\n<code>"+escape(str(order.subscription_url))+"</code>",keyboard=False,inline=[[{"text":"🔗 Подключиться","callback_data":"connect_menu","style":"primary"},{"text":"QR-код","callback_data":"subscription_qr"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],*copy_buttons(order),[{"text":"Продлить","callback_data":"show_tariffs"}],[{"text":"Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1520,7 +1523,7 @@ def process_telegram_update(update,token):
    send("Оплата ещё не подтверждена или подписка создаётся. Проверь ещё раз немного позже.",keyboard=False,inline=[[{"text":"Проверить оплату","callback_data":"check_payment:"+str(oid)}],*back_buttons()])
   return {"ok":True}
  if callback_data:
-  answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
+  answer_callback("Активирую бесплатный доступ…") if callback_data in ("claim_trial","buy:trial:sbp") else (answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback())
   if callback_data in ("claim_trial","buy:trial:sbp"):
    user=bot_user(True)
    if user.subscription_expires_at and user.subscription_expires_at>datetime.utcnow():
@@ -1553,7 +1556,7 @@ def process_telegram_update(update,token):
     return {"ok":True}
    link_text="\n\n🔑 <b>Твоя ссылка (нажми, чтобы скопировать):</b>\n<code>"+escape(order.subscription_url)+"</code>" if order else "\n\nСначала получи подписку в главном меню."
    if callback_data=="connect_menu":
-    send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True)
+    send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],*copy_buttons(order),[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True)
    else:
     platforms={
      "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Менять регион для этих вариантов не требуется.",[("V2RC — App Store","https://apps.apple.com/ru/app/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773")]),
@@ -1563,7 +1566,7 @@ def process_telegram_update(update,token):
      "connect_tv":("📺 Android TV","Установи v2RayTun на телевизор. Перенеси личную ссылку с телефона и добавь её в приложение.",[("v2RayTun — официальный сайт","https://v2raytun.com/")])}
     title,description,downloads=platforms[callback_data]
     buttons=[[{"text":label,"url":url}] for label,url in downloads]
-    send("<b>"+title+"</b>\n\n"+description+link_text+"\n\n1. Открой приложение.\n2. Нажми «+» или добавление подписки.\n3. Вставь URL из буфера обмена, сохрани и обнови список серверов.\n4. Выбери сервер и включи VPN. Разреши создание VPN-конфигурации, если устройство попросит.\n\nЕсли не получилось — напиши в поддержку.",keyboard=False,inline=buttons+[[{"text":"Поддержка","callback_data":"support_info"}],[{"text":"Назад","callback_data":"connect_menu"}],*back_buttons()],html=True)
+    send("<b>"+title+"</b>\n\n"+description+link_text+"\n\n1. Открой приложение.\n2. Нажми «+» или добавление подписки.\n3. Вставь URL из буфера обмена, сохрани и обнови список серверов.\n4. Выбери сервер и включи VPN. Разреши создание VPN-конфигурации, если устройство попросит.\n\nЕсли не получилось — напиши в поддержку.",keyboard=False,inline=buttons+copy_buttons(order)+[[{"text":"Поддержка","callback_data":"support_info"}],[{"text":"Назад","callback_data":"connect_menu"}],*back_buttons()],html=True)
   elif callback_data=="my_subscription":
    if chat.get("type")!="private": return {"ok":True}
    user=bot_user()
@@ -2047,13 +2050,17 @@ def process_yookassa_payment(payment_id, pending_only=False):
   if o.telegram_id and o.subscription_url and os.getenv("TELEGRAM_BOT_TOKEN","").strip():
    bot_token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
    try:
-    tg_text=f"💚 Спасибо за оплату FlankVPN! Твой платёж подтверждён.\nТариф: {TARIFFS.get(o.tariff_key,{}).get('title',o.tariff_key)}\n\nСсылка для подключения:\n{o.subscription_url}\n\nОтсканируй QR-код или скопируй ссылку в совместимый VPN-клиент."
+    import json
+    title="Пробный период" if o.tariff_key=="trial" else TARIFFS.get(o.tariff_key,{}).get("title",o.tariff_key)
+    tg_text=f"💚 <b>Подписка FlankVPN активирована!</b>\n\nТариф: {escape(title)}\n\n🔑 Твоя ссылка (нажми, чтобы скопировать):\n<code>{escape(o.subscription_url)}</code>\n\nНажми «Подключиться» и выбери своё устройство."
+    access_buttons=[[{"text":"🔗 Подключиться","callback_data":"connect_menu","style":"primary"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],[{"text":"QR-код","callback_data":"subscription_qr"},{"text":"Моя подписка","callback_data":"my_subscription"}]]
+    if 1<=len(o.subscription_url)<=256: access_buttons.insert(1,[{"text":"Скопировать ссылку","copy_text":{"text":o.subscription_url}}])
     qr_image=qrcode.make(o.subscription_url)
     qr_buffer=io.BytesIO()
     qr_image.save(qr_buffer,format="PNG")
     qr_buffer.seek(0)
     photo_response=requests.post("https://api.telegram.org/bot"+bot_token+"/sendPhoto",
-     data={"chat_id":o.telegram_id,"caption":tg_text[:1000]},
+     data={"chat_id":o.telegram_id,"caption":tg_text,"parse_mode":"HTML","reply_markup":json.dumps({"inline_keyboard":access_buttons},ensure_ascii=False)},
      files={"photo":("flankvpn-subscription.png",qr_buffer.getvalue(),"image/png")},timeout=20)
     photo_response.raise_for_status()
     if not photo_response.json().get("ok"):
@@ -3117,6 +3124,12 @@ def telegram_polling_worker():
     if not response.ok or not response.json().get("ok"):
      time.sleep(5); continue
     ready=True
+    for method,payload in (
+     ("setMyDescription",{"description":"🐱 FlankVPN — первый день бесплатно, без карты. Выбери устройство и подключись по инструкции."}),
+     ("setMyShortDescription",{"short_description":"FlankVPN — 1 день бесплатно. Подключение без банковской карты."})
+    ):
+     try: requests.post(api+method,json=payload,timeout=(3,5)).raise_for_status()
+     except Exception: app.logger.warning("Telegram description update failed: %s",method)
     app.logger.warning("Telegram long polling started")
    payload={"timeout":20,"allowed_updates":["message","edited_message","callback_query","chat_join_request"]}
    if offset is not None: payload["offset"]=offset
