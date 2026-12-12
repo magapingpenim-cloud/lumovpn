@@ -2628,6 +2628,57 @@ def send_subscription_notice_telegram(chat_id, user, expiry, days_left):
   app.logger.exception("Failed to send subscription notice Telegram for user %s at %s days",user.id,days_left)
   return False
 
+from threading import Lock
+_subscription_notice_lock=Lock()
+
+def subscription_notice_stage(remaining):
+ if remaining<=0: return 0
+ if remaining<=86400: return -100-max(1,min(24,int((remaining+3599.999999)//3600)))
+ if remaining<=259200: return 3
+ if remaining<=432000: return 5
+ if remaining<=604800: return 7
+ return None
+
+def subscription_notice_for_user(user):
+ sent_email=0; sent_telegram=0; failed=0
+ with _subscription_notice_lock:
+  db.session.refresh(user)
+  expiry=user.subscription_expires_at
+  if not expiry: return (0,0,0)
+  remaining=(expiry-datetime.utcnow()).total_seconds()
+  if remaining<=-86400: return (0,0,0)
+  stage=subscription_notice_stage(remaining)
+  if stage is None: return (0,0,0)
+  key=expiry.date().isoformat()
+  linked=TelegramAccount.query.filter_by(user_id=user.id).first()
+  chat_id=linked.telegram_id if linked else None
+  if not chat_id:
+   order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.telegram_id.isnot(None)).order_by(Order.created_at.desc(),Order.id.desc()).first()
+   chat_id=order.telegram_id if order else None
+  if not chat_id and user.email and user.email.startswith("telegram_") and user.email.endswith("@telegram.flankvpn.local"):
+   candidate=user.email[len("telegram_"):].split("@",1)[0]
+   if candidate.isascii() and candidate.isdigit(): chat_id=candidate
+  for channel,recipient in (("email",user.email if user.email and not user.email.endswith("@telegram.flankvpn.local") else None),("telegram",chat_id)):
+   if not recipient: continue
+   try:
+    db.session.refresh(user)
+    if user.subscription_expires_at!=expiry: break
+    if SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel=channel).first(): continue
+    ok=send_subscription_notice_email(user,expiry,stage) if channel=="email" else send_subscription_notice_telegram(recipient,user,expiry,stage)
+    if ok:
+     db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel=channel))
+     db.session.commit()
+     if channel=="email": sent_email+=1
+     else: sent_telegram+=1
+    else:
+     failed+=1
+     db.session.rollback()
+   except Exception as exc:
+    db.session.rollback()
+    failed+=1
+    app.logger.warning("Subscription reminder failed user=%s channel=%s stage=%s error=%s",user.id,channel,stage,type(exc).__name__)
+ return sent_email,sent_telegram,failed
+
 @app.route("/internal/subscription-reminders",methods=["POST"])
 @csrf.exempt
 def subscription_reminders():
@@ -2666,29 +2717,10 @@ def subscription_reminders():
    if not expiry:
     skipped+=1
     continue
-   remaining=(expiry-datetime.utcnow()).total_seconds()
-   # Final-day and expiry notices are owned by the minute worker.
-   if remaining<=86400:
-    db.session.commit()
-    continue
-   days_left=(expiry.date()-today).days
-   if days_left not in (3,2,1):
-    db.session.commit()
-    skipped+=1
-    continue
-   expiry_key=expiry.date().isoformat()
-   linked=TelegramAccount.query.filter_by(user_id=user.id).first()
-   telegram_id=linked.telegram_id if linked else None
-   if not telegram_id:
-    latest_tg=Order.query.filter_by(user_id=user.id,status="active").filter(Order.telegram_id.isnot(None)).order_by(Order.created_at.desc()).first()
-    telegram_id=latest_tg.telegram_id if latest_tg else None
-   if user.email and not user.email.endswith("@telegram.flankvpn.local"):
-    already=SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=expiry_key,days_left=days_left,channel="email").first()
-    if not already and send_subscription_notice_email(user,expiry,days_left):
-     db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=expiry_key,days_left=days_left,channel="email"))
-     sent_email+=1
-   # Telegram notices are handled by the dedicated minute worker.
    db.session.commit()
+   e,t,f=subscription_notice_for_user(user)
+   sent_email+=e; sent_telegram+=t
+   if not (e or t): skipped+=1
   except Exception:
    db.session.rollback()
    app.logger.exception("Subscription reminder processing failed for user %s",user.id)
@@ -3041,40 +3073,51 @@ if os.getenv("TELEGRAM_AUTO_SETUP","1")=="1":
 
 def telegram_subscription_notice_worker():
  import time
+ app.logger.warning("Subscription reminder worker started (email + Telegram, no external scheduler required)")
+ next_recovery=0
+ recovery_offset=0
  while True:
   try:
    with app.app_context():
     now=datetime.utcnow()
     users=User.query.filter(User.subscription_expires_at>now-timedelta(days=1),User.subscription_expires_at<=now+timedelta(days=7)).all()
+    emails=0; telegrams=0; failures=0
     for user in users:
      try:
-      expiry=user.subscription_expires_at
-      remaining=(expiry-now).total_seconds()
-      stage=next((s for s,limit in [(0,0),(-1,3600),(-3,10800),(1,86400),(3,259200),(5,432000),(7,604800)] if remaining<=limit),None)
-      if stage is None: continue
-      if 0<remaining<=86400:
-       stage=-100-max(1,min(24,int((remaining+3599.999999)//3600)))
-      linked=TelegramAccount.query.filter_by(user_id=user.id).first()
-      chat_id=linked.telegram_id if linked else None
-      if not chat_id:
-       order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.telegram_id.isnot(None)).order_by(Order.created_at.desc()).first()
-       chat_id=order.telegram_id if order else None
-      key=expiry.date().isoformat()
-      if user.email and not user.email.endswith("@telegram.flankvpn.local") and not SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="email").first():
-       if send_subscription_notice_email(user,expiry,stage):
-        db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="email"))
-        db.session.commit()
-      db.session.refresh(user)
-      if user.subscription_expires_at!=expiry: continue
-      if chat_id and not SubscriptionNotice.query.filter_by(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram").first():
-       if send_subscription_notice_telegram(chat_id,user,expiry,stage):
-        db.session.add(SubscriptionNotice(user_id=user.id,expiry_date=key,days_left=stage,channel="telegram"))
-        db.session.commit()
+      e,t,f=subscription_notice_for_user(user)
+      emails+=e; telegrams+=t; failures+=f
      except Exception as exc:
       db.session.rollback()
-      app.logger.warning("Three-hour Telegram notice failed: %s",type(exc).__name__)
+      failures+=1
+      app.logger.warning("Subscription reminder user=%s error=%s",user.id,type(exc).__name__)
+    if emails or telegrams or failures:
+     app.logger.warning("Subscription reminders checked=%s email_sent=%s telegram_sent=%s failed=%s",len(users),emails,telegrams,failures)
+    # Recover missing expiry dates locally, even if the GitHub scheduler is unavailable.
+    if time.monotonic()>=next_recovery:
+     next_recovery=time.monotonic()+300
+     base=os.getenv("H1_API_BASE","").rstrip("/")
+     token=os.getenv("H1_API_TOKEN","").strip()
+     if base and token:
+      missing=User.query.filter(User.h1_client_name.isnot(None),User.subscription_expires_at.is_(None),User.id>recovery_offset).order_by(User.id).limit(5).all()
+      if not missing: recovery_offset=0
+      for user in missing:
+       recovery_offset=user.id
+       try:
+        response=requests.get(base+"/info",headers={"Authorization":"Bearer "+token},params={"name":user.h1_client_name},timeout=(3,5))
+        response.raise_for_status()
+        data=response.json()
+        expiry=extract_subscription_expiry(data.get("client",data))
+        if expiry:
+         db.session.refresh(user)
+         if user.subscription_expires_at is None:
+          user.subscription_expires_at=expiry
+          db.session.commit()
+          subscription_notice_for_user(user)
+       except Exception as exc:
+        db.session.rollback()
+        app.logger.warning("Subscription expiry recovery user=%s error=%s",user.id,type(exc).__name__)
   except Exception as exc:
-   app.logger.warning("Three-hour reminder worker failed: %s",type(exc).__name__)
+   app.logger.warning("Subscription reminder worker failed: %s",type(exc).__name__)
   time.sleep(60)
 
 from threading import Thread
