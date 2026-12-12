@@ -1179,20 +1179,26 @@ def telegram_webhook(secret):
  return process_telegram_update(request.get_json(silent=True) or {},token)
 
 def flank_bot_banner(kind):
- if kind=="main":
-  path=os.path.join(app.root_path,"static","8BFAEFD3-51A3-448B-A7F1-074794B3985A.png")
+ from pathlib import Path
+ prefixes={"main":"8BFAEFD3-51A3-448B-A7F1-074794B3985A","activation":"CF765274-298D-462D-A9B0-D0A089C5087B","help":"BFF9C948-C2A5-434D-ADD3-A441018E974D","tariffs":"19BABF4E-1843-4A53-9BB4-F353DE279CD3","support":"AFABE205-2FF0-4F07-B661-BDE8F8B1D7C2"}
+ prefix=prefixes.get(kind)
+ if prefix:
   try:
-   with open(path,"rb") as source:
-    image_bytes=source.read(10*1024*1024+1)
-   if image_bytes.startswith(b"\x89PNG\r\n\x1a\n") and len(image_bytes)<=10*1024*1024:
-    return image_bytes
+   matches=[p for p in (Path(app.root_path)/"static").iterdir() if p.is_file() and p.suffix.lower()==".png" and p.stem.upper()==prefix]
+   if len(matches)==1:
+    with matches[0].open("rb") as source:
+     image_bytes=source.read(10*1024*1024+1)
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n") and len(image_bytes)<=10*1024*1024:
+     return image_bytes
   except OSError:
    pass
  from PIL import Image,ImageDraw,ImageFont
  styles={
   "main":("Главное меню","Твой интернет. Твои правила.","#8e89ff"),
   "activation":("Подписка активна","Твой доступ готов к подключению.","#64dfb2"),
-  "help":("Подключение","Выбери устройство — мы поможем.","#8e89ff")}
+  "help":("Подключение","Выбери устройство — мы поможем.","#8e89ff"),
+  "tariffs":("Выбери подписку","Удобный срок для тебя.","#8e89ff"),
+  "support":("Поддержка","Мы на связи и поможем.","#8e89ff")}
  title,subtitle,accent=styles[kind]
  image=Image.new("RGB",(960,400),"#10111e")
  draw=ImageDraw.Draw(image)
@@ -1328,7 +1334,27 @@ def process_telegram_update(update,token):
    tariff=TARIFFS[key]
    rows.append([{"text":f"{tariff['title']} — {tariff['price']} ₽","callback_data":"tariff:"+key}])
   rows.append([{"text":"← Главное меню","callback_data":"main_menu"}])
-  send("Выбери тариф FlankVPN:",keyboard=False,inline=rows)
+  send("Выбери тариф FlankVPN:",keyboard=False,inline=rows,banner="tariffs")
+ def support_screen(topic=None):
+  topics={
+   "connect":("VPN не подключается","1. Проверь срок подписки.\n2. Обнови подписку в VPN-клиенте.\n3. Попробуй другой сервер и переключись между Wi-Fi и мобильным интернетом.\n4. Выключи другие VPN и перезапусти приложение.",[{"text":"Моя подписка","callback_data":"my_subscription"},{"text":"Инструкция","callback_data":"connect_menu"}]),
+   "import":("Не получается добавить ссылку","1. Открой «Личный кабинет» и скопируй свою ссылку целиком.\n2. Установи совместимый клиент из инструкции.\n3. Выбери добавление подписки по URL.\n4. Вставь ссылку и обнови список серверов.\nНе покупай отдельную подписку внутри VPN-клиента.",[{"text":"Выбрать устройство","callback_data":"connect_menu"},{"text":"Моя подписка","callback_data":"my_subscription"}]),
+   "speed":("Медленно работает интернет","1. Проверь скорость без VPN.\n2. Попробуй другой сервер.\n3. Переключись между мобильным интернетом и Wi-Fi.\n4. Обнови список серверов и переподключись.",[{"text":"Моя подписка","callback_data":"my_subscription"}]),
+   "payment":("Оплатил, но подписки нет","1. Открой «Личный кабинет».\n2. Если есть ожидающий заказ, нажми «Проверить оплату».\n3. Если деньги списались, не оплачивай повторно.\nПри обращении укажи номер заказа или время и сумму платежа. Не отправляй данные карты.",[{"text":"Моя подписка","callback_data":"my_subscription"}]),
+   "renew":("Продление или окончание подписки","1. Открой «Личный кабинет» и проверь остаток срока.\n2. Нажми «Продлить» и выбери тариф.\n3. После оплаты обнови подписку в приложении. Прежняя ссылка должна сохраниться.",[{"text":"Моя подписка","callback_data":"my_subscription"},{"text":"Продлить","callback_data":"show_tariffs"}]),
+   "devices":("Лимит устройств","1. Открой «Мои устройства».\n2. Проверь список устройств.\n3. При необходимости сбрось привязки и заново обнови подписку на нужных устройствах.\nСрок подписки при сбросе не меняется.",[{"text":"Мои устройства","callback_data":"my_devices"}]),
+   "account":("Проблемы с аккаунтом","Если оформлял VPN в Telegram, используй тот же аккаунт Telegram. Если оформлял по почте, войди с тем же email на сайте. Для восстановления пароля используй «Забыли пароль?». Не передавай пароль, коды входа и ключ VPN.",[{"text":"Войти на сайте","url":"https://flankvpn.ru/login"}]),
+   "other":("Другой вопрос","Опиши проблему, укажи устройство и приложение. Если есть ошибка, приложи скриншот без личной ссылки VPN, пароля и кодов входа.",[])
+  }
+  contact=[{"text":"💬 Всё ещё нужна помощь?","url":"https://t.me/Nefother"}]
+  if topic is None:
+   rows=[[{"text":title,"callback_data":"support:"+key}] for key,(title,_,__) in topics.items()]
+   send("💬 Поддержка FlankVPN\n\nВыбери тему — покажем инструкцию. Если она не поможет, можно написать напрямую в поддержку.",keyboard=False,inline=rows+[contact,[{"text":"← Главное меню","callback_data":"main_menu"}]],banner="support")
+   return
+  if topic not in topics: return support_screen()
+  title,body,actions=topics[topic]
+  rows=[[button] for button in actions]
+  send("<b>"+escape(title)+"</b>\n\n"+escape(body)+"\n\nНе помогло? Нажми кнопку ниже, чтобы написать нам лично.",keyboard=False,inline=rows+[contact,[{"text":"← Все темы","callback_data":"support_info"}],[{"text":"Главное меню","callback_data":"main_menu"}]],html=True,banner="support")
  def bot_promo(code,user):
   promo=PromoCode.query.filter_by(code=code,active=True).first() if code else None
   if not promo or (promo.expires_at and promo.expires_at<datetime.utcnow()): return None
@@ -1388,9 +1414,9 @@ def process_telegram_update(update,token):
    send("⭐ РОЗЫГРЫШ 800 TELEGRAM STARS\n\n1. Иметь действующую подписку FlankVPN на момент участия и итогов.\n2. Отправить заявку на вступление в наш Telegram-канал.\n\nДостаточно просто отправить заявку, ждать её одобрения не нужно!\n\nМы будем очень благодарны за вашу поддержку нашего проекта! 🐱❤️\n\nВсем удачи!",keyboard=False,inline=[[{"text":"Подписаться на канал","url":"https://t.me/+4VvUW3AZgpo4NTgy"}],[{"text":"Я отправил заявку","callback_data":"stars_join"}],*back_buttons()])
   answer_callback(); return {"ok":True}
  # Static informational screens never require a database or provider request.
- if callback_data=="support_info":
-  send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.",keyboard=False,inline=back_buttons())
-  answer_callback()
+ if callback_data=="support_info" or callback_data.startswith("support:") or text_in in ("💬 Поддержка","/support"):
+  if callback_data: answer_callback()
+  support_screen(callback_data.split(":",1)[1] if callback_data.startswith("support:") else None)
   return {"ok":True}
  if callback_data=="account_auth":
   send("Доступ привязан к Telegram. Регистрация не нужна.",keyboard=False,inline=back_buttons())
@@ -1606,7 +1632,7 @@ def process_telegram_update(update,token):
      "connect_tv":("📺 Android TV","Установи v2RayTun на телевизор. Перенеси личную ссылку с телефона и добавь её в приложение.",[("v2RayTun — официальный сайт","https://v2raytun.com/")])}
     title,description,downloads=platforms[callback_data]
     buttons=[[{"text":label,"url":url}] for label,url in downloads]
-    send("<b>"+title+"</b>\n\n"+description+link_text+"\n\n1. Открой приложение.\n2. Нажми «+» или добавление подписки.\n3. Вставь URL из буфера обмена, сохрани и обнови список серверов.\n4. Выбери сервер и включи VPN. Разреши создание VPN-конфигурации, если устройство попросит.\n\nЕсли не получилось — напиши в поддержку.",keyboard=False,inline=buttons+copy_buttons(order)+[[{"text":"Поддержка","callback_data":"support_info"}],[{"text":"Назад","callback_data":"connect_menu"}],*back_buttons()],html=True)
+    send("<b>"+title+"</b>\n\n"+description+link_text+"\n\n1. Открой приложение.\n2. Нажми «+» или добавление подписки.\n3. Вставь URL из буфера обмена, сохрани и обнови список серверов.\n4. Выбери сервер и включи VPN. Разреши создание VPN-конфигурации, если устройство попросит.\n\nЕсли не получилось — напиши в поддержку.",keyboard=False,inline=buttons+copy_buttons(order)+[[{"text":"Поддержка","callback_data":"support_info"}],[{"text":"Назад","callback_data":"connect_menu"}],*back_buttons()],html=True,banner="help")
   elif callback_data=="my_subscription":
    if chat.get("type")!="private": return {"ok":True}
    user=bot_user()
@@ -1674,7 +1700,7 @@ def process_telegram_update(update,token):
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
-   send("💬 Поддержка FlankVPN поможет с подключением, оплатой и настройкой. Напиши /support и свой вопрос.")
+   support_screen()
   elif callback_data=="account_auth":
    send("Доступ привязан к Telegram. Регистрация не нужна.",keyboard=False)
   elif callback_data.startswith("tariff:"):
@@ -1843,7 +1869,7 @@ def process_telegram_update(update,token):
    title=TARIFFS.get(active_order.tariff_key,{}).get("title",active_order.tariff_key)
    send(f"🔐 Твоя подписка FlankVPN\nСтатус: активна\nТариф: {title}\nЗаказ: #{active_order.id}\n\nСсылка для подключения:\n{active_order.subscription_url}\n\nСрок действия управляется VPN-сервером. Здесь отображается последний успешно активированный заказ.",keyboard=False)
  elif text_in in ("💬 Поддержка","/support"):
-  send("Чтобы написать в поддержку, отправь сообщение командой:\n/support Твой вопрос")
+  support_screen()
  elif text_in in ("👤 Аккаунт","/account"):
   linked=TelegramAccount.query.filter_by(telegram_id=telegram_id).first()
   user=db.session.get(User,linked.user_id) if linked else None
