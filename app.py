@@ -1179,6 +1179,15 @@ def telegram_webhook(secret):
  return process_telegram_update(request.get_json(silent=True) or {},token)
 
 def flank_bot_banner(kind):
+ if kind=="main":
+  path=os.path.join(app.root_path,"static","flankvpn-menu.png")
+  try:
+   with open(path,"rb") as source:
+    image_bytes=source.read(10*1024*1024+1)
+   if image_bytes.startswith(b"\x89PNG\r\n\x1a\n") and len(image_bytes)<=10*1024*1024:
+    return image_bytes
+  except OSError:
+   pass
  from PIL import Image,ImageDraw,ImageFont
  styles={
   "main":("Главное меню","Твой интернет. Твои правила.","#8e89ff"),
