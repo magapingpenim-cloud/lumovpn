@@ -1121,7 +1121,7 @@ def dashboard():
  # Repair legacy accounts where the order is active but the account expiry was not saved.
  if not expiry and latest_subscription:
   tariff=TARIFFS.get(latest_subscription.tariff_key,{})
-  duration=int(latest_subscription.requested_days or tariff.get("days",int(tariff.get("months",0))*30) or 0)
+  duration=int(latest_subscription.requested_days or (10 if latest_subscription.tariff_key=="trial" and latest_subscription.amount>0 else tariff.get("days",int(tariff.get("months",0))*30) or 0))
   if duration>0:
    expiry=latest_subscription.created_at+timedelta(days=duration)
    current_user.subscription_expires_at=expiry
@@ -1590,10 +1590,10 @@ def process_telegram_update(update,token):
     send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],*copy_buttons(order),[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True,banner="help")
    else:
     platforms={
-     "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Менять регион для этих вариантов не требуется.",[("V2RC — App Store","https://apps.apple.com/ru/app/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773")]),
-     "connect_android":("📱 Android","Установи v2RayTun из Google Play.",[("v2RayTun — Google Play","https://play.google.com/store/apps/details?id=com.v2raytun.android")]),
-     "connect_windows":("💻 Windows","Скачай v2RayTun для Windows с официального сайта.",[("Скачать v2RayTun","https://v2raytun.com/")]),
-     "connect_mac":("💻 macOS","Установи OneXray или скачай v2RayTun для macOS с официального сайта.",[("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773"),("v2RayTun","https://v2raytun.com/")]),
+     "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Для iPhone есть запасной VexVPN. Эти варианты найдены в российском App Store; доступность может меняться.",[("V2RC — App Store","https://apps.apple.com/ru/app/v2rc-%D0%BA%D0%BB%D0%B8%D0%B5%D0%BD%D1%82-vless-%D0%B8-vmess/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/onexray/id6745748773"),("VexVPN — iPhone","https://apps.apple.com/ru/app/vexvpn/id6815689581")]),
+     "connect_android":("📱 Android","Установи v2RayTun из Google Play.",[("v2RayTun — Google Play","https://play.google.com/store/apps/details?id=com.v2raytun.android"),("Happ — официальный сайт","https://happ.info/")]),
+     "connect_windows":("💻 Windows","Скачай v2RayTun для Windows с официального сайта.",[("Скачать v2RayTun","https://v2raytun.com/"),("Happ — Windows","https://github.com/Happ-proxy/happ-desktop/releases/latest")]),
+     "connect_mac":("💻 macOS","Установи OneXray или скачай v2RayTun для macOS с официального сайта.",[("OneXray — App Store","https://apps.apple.com/ru/app/onexray/id6745748773"),("v2RayTun","https://v2raytun.com/")]),
      "connect_tv":("📺 Android TV","Установи v2RayTun на телевизор. Перенеси личную ссылку с телефона и добавь её в приложение.",[("v2RayTun — официальный сайт","https://v2raytun.com/")])}
     title,description,downloads=platforms[callback_data]
     buttons=[[{"text":label,"url":url}] for label,url in downloads]
@@ -2817,7 +2817,7 @@ def subscription_reminders():
     latest=Order.query.filter_by(user_id=user.id,status="active").order_by(Order.created_at.desc()).first()
     if latest:
      tariff=TARIFFS.get(latest.tariff_key,{})
-     days=int(latest.requested_days or tariff.get("days",tariff.get("months",0)*30))
+     days=int(latest.requested_days or (10 if latest.tariff_key=="trial" and latest.amount>0 else tariff.get("days",tariff.get("months",0)*30)))
      if latest.created_at and days>0:
       expiry=latest.created_at+timedelta(days=days)
       user.subscription_expires_at=expiry
