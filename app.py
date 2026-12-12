@@ -1372,7 +1372,7 @@ def process_telegram_update(update,token):
   send(f"Тариф: {tariff['title']}\nСтоимость: {amount} ₽{discount_text}\n\nОплата проходит через СБП. Нажми кнопку, чтобы перейти к оплате:",keyboard=False,
    inline=[[{"text":"Оплатить","callback_data":f"buy:{key}:sbp"}],
            [{"text":"🎁 Ввести промокод","callback_data":"promo:"+key}],
-           [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]])
+           [{"text":"⬅️ К тарифам","callback_data":"show_tariffs"}]],banner="tariffs")
  cmd=text_in.split(maxsplit=1)[0].lower() if text_in else ""
  arg=text_in.split(maxsplit=1)[1].strip() if len(text_in.split(maxsplit=1))>1 else ""
  if chat.get("type")!="private" or from_user.get("is_bot"): return {"ok":True}
@@ -2121,21 +2121,17 @@ def process_yookassa_payment(payment_id, pending_only=False):
     tg_text=f"💚 <b>Подписка FlankVPN активирована!</b>\n\nТариф: {escape(title)}\n\n🔑 Твоя ссылка (нажми, чтобы скопировать):\n<code>{escape(o.subscription_url)}</code>\n\nНажми «Подключиться» и выбери своё устройство."
     access_buttons=[[{"text":"🔗 Подключиться","callback_data":"connect_menu","style":"primary"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],[{"text":"QR-код","callback_data":"subscription_qr"},{"text":"Моя подписка","callback_data":"my_subscription"}]]
     if 1<=len(o.subscription_url)<=256: access_buttons.insert(1,[{"text":"Скопировать ссылку","copy_text":{"text":o.subscription_url}}])
-    qr_image=qrcode.make(o.subscription_url)
-    qr_buffer=io.BytesIO()
-    qr_image.save(qr_buffer,format="PNG")
-    qr_buffer.seek(0)
     photo_response=requests.post("https://api.telegram.org/bot"+bot_token+"/sendPhoto",
      data={"chat_id":o.telegram_id,"caption":tg_text,"parse_mode":"HTML","reply_markup":json.dumps({"inline_keyboard":access_buttons},ensure_ascii=False)},
-     files={"photo":("flankvpn-subscription.png",qr_buffer.getvalue(),"image/png")},timeout=20)
+     files={"photo":("flankvpn-activation.png",flank_bot_banner("activation"),"image/png")},timeout=20)
     photo_response.raise_for_status()
     if not photo_response.json().get("ok"):
      raise RuntimeError("Telegram sendPhoto returned ok=false")
    except Exception:
-    app.logger.exception("Could not send subscription QR to Telegram for order %s",o.id)
+    app.logger.exception("Could not send subscription banner to Telegram for order %s",o.id)
     try:
      fallback=requests.post("https://api.telegram.org/bot"+bot_token+"/sendMessage",
-      json={"chat_id":o.telegram_id,"text":f"💚 Спасибо за оплату FlankVPN! Оплата подтверждена.\nСсылка для подключения:\n{o.subscription_url}\n\nQR-код отправить не удалось; используй ссылку выше.","disable_web_page_preview":True},timeout=10)
+      json={"chat_id":o.telegram_id,"text":tg_text,"parse_mode":"HTML","disable_web_page_preview":True,"reply_markup":{"inline_keyboard":access_buttons}},timeout=10)
      fallback.raise_for_status()
     except Exception:
      app.logger.exception("Could not send subscription link fallback to Telegram for order %s",o.id)
