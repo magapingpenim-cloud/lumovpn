@@ -2,45 +2,138 @@
 {% block title %}FlankVPN — Интернет без ограничений{% endblock %}
 {% block content %}
 <style>
-html body.home-layout .site-shell{background:linear-gradient(135deg,#d2d8e0,#c6ced9 55%,#e0e3e9)!important;position:relative;overflow:hidden}
-html body.home-layout .site-shell:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(128deg,transparent 0 100px,#ffffff80 102px 106px,#777d9a30 108px 160px,transparent 165px 230px);transform:scale(1.2);filter:blur(1px)}
-html body.home-layout .site-shell > header.site-nav.site-nav{position:sticky!important;top:10px!important;margin:14px auto 0!important;width:calc(100% - 28px)!important;max-width:1100px!important;box-sizing:border-box;background:#fffffff0!important;border:1px solid #ffffff!important;border-radius:20px!important;display:flex!important;justify-content:space-between!important;padding:12px 18px!important}
-html body.home-layout .site-shell > main.home-main{position:relative!important;display:block!important;width:100%!important;max-width:1100px!important;margin:auto!important;padding:clamp(54px,12vw,130px) 14px 36px!important;box-sizing:border-box!important;height:auto!important;min-height:0!important;overflow:visible!important}
-.flank-landing{background:#f8f8f6;border:1px solid #fff;border-radius:30px;overflow:hidden;color:#17171b;box-shadow:0 20px 70px #30334d18}
-.flank-landing .landing-copy{padding:clamp(24px,6vw,65px)}
-.flank-landing .landing-tag{display:inline-flex;align-items:center;gap:8px;border:1px solid #dcdce1;border-radius:30px;background:#fff;padding:9px 14px;font-size:13px;color:#555}
-.flank-landing .landing-tag:before{content:"";width:8px;height:8px;border-radius:50%;background:#5950e5}
-html body .flank-landing h1{font-size:clamp(48px,10vw,100px)!important;line-height:1!important;letter-spacing:-.07em!important;margin:32px 0 18px!important;color:#141418!important;text-transform:none!important}
-html body .flank-landing h2{font-size:clamp(28px,5.5vw,48px)!important;line-height:1.12!important;letter-spacing:-.045em!important;margin:0 0 22px!important;color:#17171b!important;text-transform:none!important}
-.flank-landing p{font-size:17px;line-height:1.6;color:#60616a;max-width:640px}
-.flank-landing .landing-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
-html body .flank-landing .landing-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 18px;border-radius:15px;text-decoration:none!important;font-size:15px;font-weight:650;box-sizing:border-box}
-html body .flank-landing .landing-primary{background:#17171b!important;color:white!important;-webkit-text-fill-color:white!important}
-html body .flank-landing .landing-secondary{background:transparent!important;color:#17171b!important;-webkit-text-fill-color:#17171b!important;border:1px solid #d0d0d7}
-.flank-landing .landing-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#17171b;color:white}
-.flank-landing .landing-stats div{padding:24px 18px;border-right:1px solid #ffffff20}
-.flank-landing .landing-stats strong{display:block;font-size:36px;color:white;letter-spacing:-.05em}
-.flank-landing .landing-stats span{display:block;font-size:13px;line-height:1.5;color:#b9bac6;margin-top:8px}
-.flank-links{display:flex;justify-content:center;flex-wrap:wrap;gap:20px;padding:24px 8px}
-.flank-links a{color:#28283a!important;font-size:14px;text-decoration:none}
-@media(max-width:420px){.flank-landing .landing-stats div{padding:20px 12px}.flank-landing .landing-stats strong{font-size:30px}.flank-landing .landing-actions a{flex:1;white-space:nowrap}}
+html body.home-layout .site-shell > main.home-main{display:flex!important;flex-direction:column!important;width:100%!important;max-width:920px!important;box-sizing:border-box!important;margin:0 auto!important;padding:12px 16px 38px!important;gap:0!important}
+html body.home-layout main.home-main > a[href="{{ url_for('stars_giveaway') }}"]{order:2;width:min(100%,520px);box-sizing:border-box;align-self:center;border-color:var(--flank-ui-line)!important;color:var(--flank-ui-accent)!important;font-size:13px;margin:18px 0 0!important}
+.fv-intro{order:0;width:100%;max-width:520px;align-self:center;text-align:center;min-width:0}
+.fv-intro *{box-sizing:border-box}
+.fv-carousel{position:relative;touch-action:pan-y;outline:none}
+.fv-stage{display:grid;overflow:hidden;border-radius:26px;isolation:isolate}
+.fv-slide{grid-area:1/1;min-width:0;display:flex;flex-direction:column;align-items:center;padding:8px 8px 4px;opacity:0;transform:translateX(24px);transition:opacity .42s ease,transform .42s ease;pointer-events:none;visibility:hidden}
+.fv-slide.is-active{opacity:1;transform:none;pointer-events:auto;visibility:visible}
+.fv-art{width:100%;height:clamp(170px,48vw,248px);display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(ellipse at 50% 30%,#5950e52b,transparent 72%),var(--flank-ui-surface);border:1px solid var(--flank-ui-line);border-radius:24px;overflow:hidden}
+.fv-art-inner{width:min(86%,360px);height:78%;border:1px solid var(--flank-ui-line);background:var(--flank-ui-surface);border-radius:20px;box-shadow:0 12px 34px #5147d91a;display:flex;flex-direction:column;justify-content:center;padding:18px;position:relative;overflow:hidden}
+.fv-kicker{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:650;color:var(--flank-ui-muted);gap:8px}
+.fv-pill{background:#5950e51a;color:var(--flank-ui-accent);padding:5px 9px;border-radius:30px;font-size:11px;white-space:nowrap}
+.fv-giant{font-size:clamp(44px,12vw,76px);font-weight:780;line-height:1;letter-spacing:-.07em;color:var(--flank-ui-accent);margin:7px 0}
+.fv-giant small{font-size:20px;letter-spacing:-.03em}
+.fv-caption{font-size:13px;color:var(--flank-ui-muted)}
+.fv-slide h1,.fv-slide h2{font-size:clamp(27px,6.8vw,39px)!important;font-weight:780!important;line-height:1.13!important;letter-spacing:-.045em!important;text-transform:none!important;margin:17px 0 8px!important;color:var(--flank-ui-fg)!important}
+.fv-slide p{font-size:15px!important;line-height:1.5!important;margin:0 auto 6px!important;max-width:370px;color:var(--flank-ui-muted)!important;min-height:44px}
+.fv-wave{position:absolute;bottom:0;left:0;width:100%;height:55%;pointer-events:none}
+.fv-art--traffic .fv-giant{position:relative;z-index:1;margin-bottom:12px}
+.fv-device-row{display:flex;justify-content:center;align-items:center;gap:16px;margin:18px 0 12px;color:var(--flank-ui-accent)}
+.fv-device-row svg{width:48px;height:48px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.fv-mini-list{display:grid;gap:7px;margin-top:12px;text-align:left}
+.fv-mini-list span{background:var(--flank-ui-soft);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--flank-ui-fg)}
+.fv-mini-list b{display:grid;place-items:center;background:#5950e5;color:white;width:22px;height:22px;border-radius:7px;font-size:11px;flex-shrink:0}
+.fv-dots{display:flex;align-items:center;justify-content:center;gap:5px;margin:5px 0 15px}
+.fv-dot{appearance:none!important;display:grid!important;place-items:center;width:34px!important;height:32px!important;padding:0!important;border:0!important;border-radius:9px!important;background:transparent!important;cursor:pointer;box-shadow:none!important}
+.fv-dot i{display:block;width:24px;height:5px;border-radius:6px;background:var(--flank-ui-line);overflow:hidden}
+.fv-dot i:after{content:"";display:block;width:100%;height:100%;background:#5950e5;border-radius:6px;transform:scaleX(0);transform-origin:left}
+.fv-dot[aria-pressed=true] i:after{transform:scaleX(1)}
+.fv-dot[aria-pressed=true] i{background:var(--flank-ui-accent)}
+.fv-dot:focus-visible,.fv-pause:focus-visible,.fv-carousel:focus-visible{outline:2px solid var(--flank-ui-accent)!important;outline-offset:3px}
+.fv-pause{appearance:none;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--flank-ui-muted)!important;font-size:14px;cursor:pointer;padding:7px!important;line-height:1;min-width:32px}
+.fv-auth{background:var(--flank-ui-surface);border:1px solid var(--flank-ui-line);border-radius:25px;padding:22px 18px 18px;box-shadow:var(--flank-ui-shadow)}
+.fv-auth h2{margin:0 0 6px!important;font-size:25px!important;line-height:1.2!important;letter-spacing:-.035em!important;text-transform:none!important;color:var(--flank-ui-fg)!important}
+.fv-auth p{font-size:14px!important;line-height:1.5!important;margin:0 0 16px!important;color:var(--flank-ui-muted)!important}
+html[data-flank-theme] body .site-shell .fv-auth a.fv-action,body .fv-auth a.fv-action{display:flex!important;align-items:center;justify-content:center;gap:10px;min-height:53px;padding:12px 15px!important;border-radius:15px;text-decoration:none!important;font-size:16px;font-weight:700;line-height:1.3;box-shadow:none!important}
+html[data-flank-theme] body .site-shell .fv-auth a.fv-email,body .fv-auth a.fv-email{background:#5950e5!important;border:1px solid #5950e5!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.fv-telegram{margin-top:9px;background:var(--flank-ui-soft)!important;border:1px solid var(--flank-ui-line)!important;color:var(--flank-ui-fg)!important;-webkit-text-fill-color:currentColor!important}
+.fv-action svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.fv-auth .fv-support{margin:15px 0 0!important;font-size:13px!important}
+.fv-auth .fv-register{margin:12px 0 0!important;font-size:13px!important}
+.fv-auth a:not(.fv-action){text-decoration:none;font-weight:650;color:var(--flank-ui-accent)!important}
+.landing-plans{order:3;margin:40px 0 0;scroll-margin-top:100px}
+.landing-plans h2{font-size:clamp(28px,6vw,42px);letter-spacing:-.045em;margin:0 0 16px}
+.landing-plan{background:var(--flank-ui-surface);color:var(--flank-ui-fg);border:1px solid var(--flank-ui-line);padding:22px;border-radius:20px;margin:10px 0}
+.landing-plan strong{display:block;font-size:34px;letter-spacing:-.05em;margin:12px 0}
+.landing-plan a{display:inline-block;padding:10px 15px;border:1px solid var(--flank-ui-line);border-radius:12px;text-decoration:none}
+.flank-links{order:4;display:flex;justify-content:center;flex-wrap:wrap;gap:18px;padding:22px 0 0;font-size:13px}
+.flank-links a{text-decoration:none}
+@media(min-width:740px){html body.home-layout .site-shell > main.home-main{padding-top:22px!important}.fv-intro{max-width:520px}.landing-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.landing-plans h2{grid-column:1/-1}.landing-plan{margin:0}.fv-auth{padding:24px}}
+@media(max-width:360px){html body.home-layout .site-shell > main.home-main{padding-left:10px!important;padding-right:10px!important}.fv-slide{padding-left:2px;padding-right:2px}.fv-auth{padding:18px 12px}.fv-device-row{gap:9px}}
+@media(prefers-reduced-motion:reduce){.fv-slide{transition:none!important}}
 </style>
-<section class="flank-landing">
- <div class="landing-copy">
-  <span class="landing-tag">1 день бесплатно</span>
-  <h1>FlankVPN</h1>
-  <h2>Интернет без ограничений.</h2>
-  <p>Подключайся к любимым сервисам с FlankVPN. Безлимитный трафик, до 3 устройств и простое подключение через 4net Proxy или OneXray (iPhone), v2RayTun (Android / Windows).</p>
-  <div class="landing-actions"><a class="landing-primary" href="{{ url_for('register') }}">Попробовать бесплатно →</a><a class="landing-secondary" href="#landing-plans">Тарифы</a></div>
- </div>
- <div class="landing-stats"><div><strong>1</strong><span>день бесплатно</span></div><div><strong>3</strong><span>устройства</span></div><div><strong>∞</strong><span>безлимитный трафик</span></div><div><strong>249 ₽</strong><span>от / месяц</span></div></div>
+<section class="fv-intro" aria-label="FlankVPN">
+  <div class="fv-carousel" id="fv-carousel" role="region" aria-roledescription="карусель" aria-label="Преимущества FlankVPN" tabindex="0">
+    <div class="fv-stage" id="fv-stage">
+      <article class="fv-slide is-active" aria-label="1 из 5" aria-hidden="false">
+        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Пробный доступ</span><span class="fv-pill">Для новых клиентов</span></div><div class="fv-giant">24 <small>часа</small></div><div class="fv-caption">0 ₽ · Без банковской карты</div></div></div>
+        <h1>Первый день бесплатно</h1><p>Попробуй FlankVPN без оплаты. Подключись и проверь сам.</p>
+      </article>
+      <article class="fv-slide" aria-label="2 из 5" aria-hidden="true">
+        <div class="fv-art fv-art--traffic"><div class="fv-art-inner"><div class="fv-kicker"><span>Трафик</span><span class="fv-pill">Без лимита</span></div><div class="fv-giant">∞</div><svg class="fv-wave" viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fv-wave-gradient" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#5950e5" stop-opacity=".32"/><stop offset="1" stop-color="#5950e5" stop-opacity="0"/></linearGradient></defs><path d="M0 70 C48 70 52 24 99 39 S148 70 190 34 S246 45 275 21 S305 16 320 6 V90 H0Z" fill="url(#fv-wave-gradient)"/><path d="M0 70 C48 70 52 24 99 39 S148 70 190 34 S246 45 275 21 S305 16 320 6" fill="none" stroke="#5950e5" stroke-width="2.5"/></svg></div></div>
+        <h2>Трафик без лимита</h2><p>Смотри видео, общайся и работай без подсчёта гигабайтов на безлимитном тарифе.</p>
+      </article>
+      <article class="fv-slide" aria-label="3 из 5" aria-hidden="true">
+        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Одна подписка</span><span class="fv-pill">До 3 устройств</span></div><div class="fv-device-row"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M13 5h6M14 26h4"/></svg><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="4" width="22" height="17" rx="2"/><path d="M2 25h28l-2 2H4z"/></svg><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="20" rx="3"/><path d="M11 29h10m-5-4v4"/></svg></div><div class="fv-caption">Телефон · Компьютер · ТВ</div></div></div>
+        <h2>На твоих устройствах</h2><p>Используй одну подписку на телефоне, компьютере или телевизоре.</p>
+      </article>
+      <article class="fv-slide" aria-label="4 из 5" aria-hidden="true">
+        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Подключение</span><span class="fv-pill">3 простых шага</span></div><div class="fv-mini-list"><span><b>1</b> Установи приложение</span><span><b>2</b> Добавь свою ссылку</span><span><b>3</b> Подключись</span></div></div></div>
+        <h2>Подключиться просто</h2><p>Персональная ссылка и инструкции для iPhone, Android, Windows и macOS.</p>
+      </article>
+      <article class="fv-slide" aria-label="5 из 5" aria-hidden="true">
+        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Личная подписка</span><span class="fv-pill">1 месяц</span></div><div class="fv-giant">249 <small>₽</small></div><div class="fv-caption">Оплата через СБП · ЮKassa</div></div></div>
+        <h2>Удобное продление</h2><p>Выбери срок, оплати подписку и пользуйся прежней ссылкой.</p>
+      </article>
+    </div>
+    <div class="fv-dots" role="group" aria-label="Выбор преимущества">
+      {% for n in range(5) %}<button class="fv-dot" type="button" aria-label="Преимущество {{ n+1 }}" aria-pressed="{{ 'true' if n == 0 else 'false' }}"><i></i></button>{% endfor %}
+      <button class="fv-pause" type="button" aria-label="Остановить автоматическое перелистывание" aria-pressed="false">Ⅱ</button>
+    </div>
+  </div>
+  <section class="fv-auth" aria-labelledby="fv-auth-heading">
+    <h2 id="fv-auth-heading">Вход в кабинет</h2>
+    <p>Выбери удобный способ входа.</p>
+    <a class="fv-action fv-email" href="{{ url_for('login') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>Войти по почте</a>
+    <a class="fv-action fv-telegram" href="{{ url_for('telegram_sign_in') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-7-4 16-6-5-4 3 1-6 10-6"/></svg>Продолжить в Telegram</a>
+    <p class="fv-register">Нет аккаунта? <a href="{{ url_for('register') }}">Зарегистрироваться по почте</a></p>
+    <p class="fv-support">Не получается войти? <a href="{{ url_for('support') }}">Поддержка</a></p>
+  </section>
 </section>
 <section id="landing-plans" class="landing-plans"><h2>Выберите свой план.</h2>{% for months,price in [(1,249),(3,749),(12,2199)] %}<article class="landing-plan"><span>{{ months }} {{ 'месяц' if months == 1 else 'месяца' if months == 3 else 'месяцев' }}</span><strong>{{ price }} ₽</strong><p>Безлимитный трафик · До 3 устройств</p><a href="{{ url_for('tariffs') }}">Выбрать тариф</a></article>{% endfor %}</section>
-<style>
-.landing-plans{margin-top:70px;scroll-margin-top:100px}.landing-plans h2{font-size:clamp(32px,7vw,56px);letter-spacing:-.05em}.landing-plan{background:#f8f8f6;color:#17171b;border:1px solid #d5d5dc;padding:30px;border-radius:22px;margin:12px 0;transition:background .4s,color .4s,transform .4s}.landing-plan strong{display:block;font-size:48px;letter-spacing:-.05em;margin:20px 0}.landing-plan a{display:inline-block;padding:12px 18px;border:1px solid currentColor;border-radius:12px;color:inherit!important}.landing-plan.is-current{background:#17171b;color:white;transform:translateY(-3px)}.landing-plan p{color:inherit}.landing-stats div{border-bottom:1px solid #ffffff20}@media(prefers-reduced-motion:reduce){.landing-plan{transition:none}}
-</style>
+
+<nav class="flank-links" aria-label="Дополнительные разделы"><a href="{{ url_for('connection') }}">Инструкция</a><a href="{{ url_for('business') }}">Для бизнеса</a><a href="{{ url_for('reviews') }}">Отзывы</a><a href="{{ url_for('support') }}">Поддержка</a></nav>
 <script>
-(()=>{const cards=[...document.querySelectorAll('.landing-plan')];if(!('IntersectionObserver' in window))return;const o=new IntersectionObserver(entries=>{entries.forEach(e=>e.target.classList.toggle('is-current',e.isIntersecting))},{rootMargin:'-25% 0px -35% 0px',threshold:0});cards.forEach(c=>o.observe(c));})();
+(function(){
+ const root=document.getElementById('fv-carousel');
+ const stage=document.getElementById('fv-stage');
+ const slides=Array.from(root.querySelectorAll('.fv-slide'));
+ const dots=Array.from(root.querySelectorAll('.fv-dot'));
+ const pause=root.querySelector('.fv-pause');
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ let current=0,timer=null,paused=motion.matches,hover=false,focus=false,touch=null;
+ function schedule(){
+   clearTimeout(timer);
+   if(!paused&&!hover&&!focus&&!document.hidden)timer=setTimeout(()=>show(current+1),4000);
+ }
+ function show(n){
+   current=(n+slides.length)%slides.length;
+   slides.forEach((s,i)=>{s.classList.toggle('is-active',i===current);s.setAttribute('aria-hidden',String(i!==current));});
+   dots.forEach((d,i)=>d.setAttribute('aria-pressed',String(i===current)));
+   schedule();
+ }
+ function pauseState(){
+   pause.textContent=paused?'▶':'Ⅱ';
+   pause.setAttribute('aria-pressed',String(paused));
+   pause.setAttribute('aria-label',paused?'Возобновить перелистывание':'Остановить автоматическое перелистывание');
+   schedule();
+ }
+ dots.forEach((dot,i)=>dot.addEventListener('click',()=>show(i)));
+ pause.addEventListener('click',()=>{paused=!paused;pauseState();});
+ root.addEventListener('mouseenter',()=>{hover=true;schedule();});
+ root.addEventListener('mouseleave',()=>{hover=false;schedule();});
+ root.addEventListener('focusin',()=>{focus=true;schedule();});
+ root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget)){focus=false;schedule();}});
+ root.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(current+(e.key==='ArrowRight'?1:-1));}});
+ stage.addEventListener('touchstart',e=>{const p=e.changedTouches[0];touch={x:p.clientX,y:p.clientY};clearTimeout(timer);},{passive:true});
+ stage.addEventListener('touchend',e=>{if(!touch)return;const p=e.changedTouches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;touch=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3)show(current+(dx<0?1:-1));else schedule();},{passive:true});
+ stage.addEventListener('touchcancel',()=>{touch=null;schedule();},{passive:true});
+ document.addEventListener('visibilitychange',schedule);
+ if(motion.addEventListener)motion.addEventListener('change',e=>{paused=e.matches;pauseState();});
+ pauseState();
+})();
 </script>
-<nav class="flank-links"><a href="https://t.me/flankvpn_bot">Telegram бот</a><a href="{{ url_for('business') }}">Для бизнеса</a><a href="{{ url_for('support') }}">Поддержка</a></nav>
 {% endblock %}
