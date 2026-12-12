@@ -1178,6 +1178,32 @@ def telegram_webhook(secret):
   return {"ok":False},503
  return process_telegram_update(request.get_json(silent=True) or {},token)
 
+def flank_bot_banner(kind):
+ from PIL import Image,ImageDraw,ImageFont
+ styles={
+  "main":("Главное меню","Твой интернет. Твои правила.","#8e89ff"),
+  "activation":("Подписка активна","Твой доступ готов к подключению.","#64dfb2"),
+  "help":("Подключение","Выбери устройство — мы поможем.","#8e89ff")}
+ title,subtitle,accent=styles[kind]
+ image=Image.new("RGB",(960,400),"#10111e")
+ draw=ImageDraw.Draw(image)
+ for y in range(400):
+  c=(13+y//25,14+y//20,25+y//11)
+  draw.line((0,y,960,y),fill=c)
+ draw.rounded_rectangle((36,32,924,368),radius=30,outline="#44445c",width=2)
+ draw.ellipse((775,95,891,211),outline=accent,width=3)
+ draw.arc((790,110,876,196),35,300,fill=accent,width=8)
+ draw.line((833,126,833,158),fill=accent,width=8)
+ def font(size,bold=False):
+  name="DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+  try: return ImageFont.truetype(name,size)
+  except OSError: return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/"+name,size)
+ draw.text((69,69),"FLANKVPN",font=font(25,True),fill=accent)
+ draw.text((69,146),title,font=font(57,True),fill="#ffffff")
+ draw.text((73,230),subtitle,font=font(28),fill="#b9bbcc")
+ draw.rounded_rectangle((70,320,239,327),radius=3,fill=accent)
+ out=io.BytesIO(); image.save(out,format="PNG"); return out.getvalue()
+
 def process_telegram_update(update,token):
  join=update.get("chat_join_request")
  if join:
@@ -1238,7 +1264,7 @@ def process_telegram_update(update,token):
    if response.json().get("ok"): previous_menu_id=None
   except Exception:
    app.logger.warning("Telegram previous menu could not be deleted")
- def send(text_out,keyboard=True,inline=None,html=False):
+ def send(text_out,keyboard=True,inline=None,html=False,banner=None):
   payload={"chat_id":chat_id,"text":text_out,"disable_web_page_preview":True}
   if html: payload["parse_mode"]="HTML"
   if inline is not None:
@@ -1249,6 +1275,19 @@ def process_telegram_update(update,token):
   elif keyboard:
    payload["reply_markup"]={"remove_keyboard":True}
   started=time.monotonic()
+  if banner:
+   try:
+    import json
+    photo_data={"chat_id":chat_id,"caption":text_out}
+    if html: photo_data["parse_mode"]="HTML"
+    if "reply_markup" in payload: photo_data["reply_markup"]=json.dumps(payload["reply_markup"],ensure_ascii=False)
+    resp=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data=photo_data,files={"photo":("flankvpn-"+banner+".png",flank_bot_banner(banner),"image/png")},timeout=(3,8))
+    resp.raise_for_status()
+    if not resp.json().get("ok"): raise RuntimeError("banner delivery failed")
+    remove_previous_menu()
+    return
+   except Exception as exc:
+    app.logger.warning("Telegram banner unavailable: %s",type(exc).__name__)
   try:
    resp=requests.post("https://api.telegram.org/bot"+token+"/sendMessage",json=payload,timeout=(3,8))
    resp.raise_for_status()
@@ -1266,22 +1305,14 @@ def process_telegram_update(update,token):
   caption="🐱 Добро пожаловать в FlankVPN!\n\n🌐 Интернет без ограничений.\n📱 До 3 устройств на подписку.\n💬 Поможем с подключением.\n\nПервый день бесплатно, без карты и регистрации по почте.\n\nВыбери действие:"
   buttons=[[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial","style":"success"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
-  try:
-   with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
-    response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":caption,"reply_markup":json.dumps({"inline_keyboard":buttons},ensure_ascii=False)},files={"photo":("welcome.png",photo,"image/png")},timeout=(5,25))
-    response.raise_for_status()
-    if not response.json().get("ok"): raise RuntimeError("sendPhoto failed")
-    remove_previous_menu()
-  except Exception as exc:
-   app.logger.warning("Telegram welcome photo failed: %s",type(exc).__name__)
-   send(caption,keyboard=False,inline=buttons)
+  send(caption,keyboard=False,inline=buttons,banner="main")
  def copy_buttons(order):
   link=str(order.subscription_url or "") if order else ""
   return [[{"text":"Скопировать ссылку","copy_text":{"text":link}}]] if 1<=len(link)<=256 else []
  def send_access(order,title):
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  send("<b>"+escape(title)+"</b>\n\nНажми «Подключиться», выбери устройство и следуй инструкции. При продлении ссылка останется прежней.\n\n🔑 <b>Твой ключ (нажми, чтобы скопировать):</b>\n<code>"+escape(str(order.subscription_url))+"</code>",keyboard=False,inline=[[{"text":"🔗 Подключиться","callback_data":"connect_menu","style":"primary"},{"text":"QR-код","callback_data":"subscription_qr"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],*copy_buttons(order),[{"text":"Продлить","callback_data":"show_tariffs"}],[{"text":"Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
+  send("<b>"+escape(title)+"</b>\n\nНажми «Подключиться», выбери устройство и следуй инструкции. При продлении ссылка останется прежней.\n\n🔑 <b>Твой ключ (нажми, чтобы скопировать):</b>\n<code>"+escape(str(order.subscription_url))+"</code>",keyboard=False,inline=[[{"text":"🔗 Подключиться","callback_data":"connect_menu","style":"primary"},{"text":"QR-код","callback_data":"subscription_qr"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],*copy_buttons(order),[{"text":"Продлить","callback_data":"show_tariffs"}],[{"text":"Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True,banner="activation")
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1556,7 +1587,7 @@ def process_telegram_update(update,token):
     return {"ok":True}
    link_text="\n\n🔑 <b>Твоя ссылка (нажми, чтобы скопировать):</b>\n<code>"+escape(order.subscription_url)+"</code>" if order else "\n\nСначала получи подписку в главном меню."
    if callback_data=="connect_menu":
-    send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],*copy_buttons(order),[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True)
+    send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],*copy_buttons(order),[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True,banner="help")
    else:
     platforms={
      "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Менять регион для этих вариантов не требуется.",[("V2RC — App Store","https://apps.apple.com/ru/app/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773")]),
