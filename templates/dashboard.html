@@ -20,7 +20,7 @@
  <section class="onboarding-shell">
   <button class="onboarding-close" type="button" id="onboarding-close" aria-label="Закрыть инструкцию">×</button>
   <div class="onboarding-visual" id="onboarding-visual">
-   <div class="onboarding-slide is-active" data-step="0" style="padding:55px 24px;box-sizing:border-box;text-align:center;color:#fff;background:#020909"><h2>Установи приложение</h2><p>iPhone / iPad — V2Box</p><p>Android / Windows — Happ или v2RayTun</p><p>macOS — v2RayTun</p><a style="color:#00e4d2" href="{{ url_for('connection') }}">Скачать приложение</a></div>
+   <div class="onboarding-slide is-active" data-step="0" style="padding:55px 24px;box-sizing:border-box;text-align:center;color:#fff;background:#020909"><h2>Установи приложение</h2><p>iPhone / iPad — V2RC или OneXray</p><p>Android / Windows — Happ или v2RayTun</p><p>macOS — v2RayTun</p><a style="color:#00e4d2" href="{{ url_for('connection') }}">Скачать приложение</a></div>
    <img class="onboarding-slide" data-step="1" src="{{ url_for('static', filename='7EF2FC73-64CA-4E2C-8FCF-A44C5B52348D.png') }}" alt="Шаг 2. Скопируй персональную ссылку или QR-код">
    <img class="onboarding-slide" data-step="2" src="{{ url_for('static', filename='18D256FC-7EA9-4D1A-B075-14858789A6D2.png') }}" alt="Шаг 3. Вставь ссылку или отсканируй QR-код">
    <img class="onboarding-slide" data-step="3" src="{{ url_for('static', filename='BB08ADCC-80D8-4647-9976-65022D10EA02.png') }}" alt="Шаг 4. Подключение к телевизору">
@@ -113,8 +113,8 @@
     <div class="panel empty-subscriptions">
       <div class="eyebrow">ПОКА ПУСТО</div>
       <h2>У тебя ещё нет активных подписок</h2>
-      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери пробный период: 10 дней за 10 ₽ или обычный тариф.</p>{% endif %}
-      {% if not orders %}<form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tariff" value="trial"><button class="btn primary full" type="submit">10 дней за 10 ₽</button></form>{% endif %}<a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
+      {% if orders|selectattr('status','equalto','processing')|list %}<p class="muted">Подписка создаётся. Обнови страницу немного позже.</p>{% elif orders|selectattr('tariff_key','equalto','trial')|selectattr('status','equalto','error')|list %}<p class="muted">Не удалось активировать пробный период. Обратись в поддержку — повторная оплата не нужна.</p>{% else %}<p class="muted">Выбери пробный период: 1 день бесплатно или обычный тариф.</p>{% endif %}
+      {% if not orders %}<form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tariff" value="trial"><button class="btn primary full" type="submit">1 день бесплатно</button></form>{% endif %}<a class="btn primary" href="{{ url_for('tariffs') }}">Перейти к тарифам ↗</a>
     </div>
   {% endif %}
 </section>

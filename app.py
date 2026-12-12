@@ -46,7 +46,7 @@ def _month_title(months):
  if months in (2,3,4): return f"{months} месяца"
  return f"{months} месяцев"
 
-TARIFFS={"trial":{"months":0,"days":10,"price":10,"title":"Пробный период — 10 дней"}}
+TARIFFS={"trial":{"months":0,"days":1,"price":0,"title":"Пробный период — 1 день бесплатно"}}
 for _months in range(1,13):
  _price=_tariff_price(_months)
  _regular=249*_months
@@ -88,7 +88,7 @@ def send_welcome_email(user):
  if not _admin_mail_slots.acquire(blocking=False): return
  def deliver():
   try:
-   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 10 дней за 10 ₽: https://flankvpn.ru/trial. Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows), получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 10 дней за 10 ₽, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 10 дней за 10 ₽</a></p><p>Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows), получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
+   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 1 день бесплатно: https://flankvpn.ru/trial. Установи V2RC / OneXray (iPhone) или v2RayTun (Android / Windows), получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 1 день бесплатно, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 1 день бесплатно</a></p><p>Установи V2RC / OneXray (iPhone) или v2RayTun (Android / Windows), получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
    response.raise_for_status()
   except Exception as exc:
    app.logger.warning("Welcome email failed: %s",type(exc).__name__)
@@ -185,7 +185,7 @@ def send_subscription_email(order):
  safe_nick=escape(display_name or "друг")
  safe_url=escape(sub_url,quote=True)
  subject="Твой пробный период FlankVPN готов" if order.tariff_key=="trial" else "Спасибо за оплату — FlankVPN"
- trial_note=f"<p><strong>Пробный период:</strong> 10 дней за {order.amount} ₽ с момента подключения.</p>" if order.tariff_key=="trial" else ""
+ trial_note=f"<p><strong>Пробный период:</strong> {order.requested_days or (10 if order.amount else 1)} дн. с момента подключения.</p>" if order.tariff_key=="trial" else ""
  html_body=f"""
  <div style="margin:0;background:#f2f6fc;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#10203a">
   <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dce7f5;border-radius:20px;overflow:hidden">
@@ -208,7 +208,7 @@ def send_subscription_email(order):
   </div>
  </div>
  """
- text_body=(f"FlankVPN: пробный период на 10 дней. Заказ #{order.id}. " if order.tariff_key=="trial" else f"Спасибо за оплату FlankVPN! Заказ #{order.id}. Твой платёж подтверждён, подписка готова. ") + f"Ссылка подписки: {sub_url}"
+ text_body=(f"FlankVPN: пробный период. Заказ #{order.id}. " if order.tariff_key=="trial" else f"Спасибо за оплату FlankVPN! Заказ #{order.id}. Твой платёж подтверждён, подписка готова. ") + f"Ссылка подписки: {sub_url}"
  try:
   response=requests.post("https://api.resend.com/emails",
    headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json",
@@ -359,6 +359,26 @@ def reserve_trial(user,telegram_id=None):
   return True
  except IntegrityError:
   return False
+
+def activate_free_trial(user,telegram_id=None):
+ # Reserve the identity before provisioning; never issue a second trial on retry.
+ if user.subscription_expires_at or user.h1_client_name or Order.query.filter_by(user_id=user.id,status="active").first() or not reserve_trial(user,telegram_id):
+  db.session.rollback()
+  return None
+ order=Order(user_id=user.id,nickname=user.nickname,email=user.email if not user.email.endswith("@telegram.flankvpn.local") else "",telegram_id=telegram_id,tariff_key="trial",amount=0,payment_method="free",status="processing",requested_days=1,requested_devices=3,traffic_limit_gb=0)
+ db.session.add(order)
+ db.session.commit()
+ oid=order.id
+ try:
+  provision(order)
+ except Exception:
+  db.session.rollback()
+  order=db.session.get(Order,oid)
+  if order and order.status!="active":
+   order.status="error"; order.error_message="Не удалось выдать бесплатный пробный доступ. Проверь H1 перед повторной выдачей."
+   db.session.commit()
+  app.logger.exception("Free trial provisioning failed for order %s",oid)
+ return db.session.get(Order,oid)
 
 class CustomerReview(db.Model):
  user_id=db.Column(db.Integer,db.ForeignKey("user.id"),primary_key=True)
@@ -1238,13 +1258,13 @@ def process_telegram_update(update,token):
   except Exception as exc:
    app.logger.warning("Telegram reply failed update=%s api=%.2fs error=%s",update.get("update_id"),time.monotonic()-started,type(exc).__name__)
  def main_buttons():
-  return [[{"text":"🎁 10 дней за 10 ₽","callback_data":"about_vpn"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  return [[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
  def back_buttons():
   return [[{"text":"👤 Личный кабинет","callback_data":"my_subscription"},{"text":"← Главное меню","callback_data":"main_menu"}]]
  def welcome_menu():
   import json
-  caption="🐱 Добро пожаловать в FlankVPN!\n\n🎁 Первые 10 дней за 10 ₽, без регистрации.\n\n1. Получи персональную подписку.\n2. Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n3. Добавь ссылку и подключись.\n\nПри продлении ссылка останется прежней."
-  buttons=[[{"text":"🎁 Получить 10 дней за 10 ₽","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
+  caption="🐱 Добро пожаловать в FlankVPN!\n\n🌐 Интернет без ограничений.\n📱 До 3 устройств на подписку.\n💬 Поможем с подключением.\n\nПервый день бесплатно, без карты и регистрации по почте.\n\nВыбери действие:"
+  buttons=[[{"text":"🎁 Попробовать бесплатно (1 день)","callback_data":"claim_trial"}],[{"text":"⭐ Розыгрыш 800 звёзд","callback_data":"stars_giveaway"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"👤 Личный кабинет","callback_data":"my_subscription"}],[{"text":"📱 Мои устройства","callback_data":"my_devices"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"},{"text":"⭐ Отзывы","callback_data":"reviews_menu"}],[{"text":"💬 Поддержка","callback_data":"support_info"}]]
   buttons.append([{"text":"🎁 +10 дней за друга","callback_data":"invite_friend"}])
   try:
    with open(os.path.join(app.root_path,"D412FC7F-C137-4144-91F9-BE38C2D547EC.png"),"rb") as photo:
@@ -1256,10 +1276,9 @@ def process_telegram_update(update,token):
    app.logger.warning("Telegram welcome photo failed: %s",type(exc).__name__)
    send(caption,keyboard=False,inline=buttons)
  def send_access(order,title):
-  from html import escape
   if not order or not order.subscription_url:
    send("Ссылка пока недоступна.",keyboard=False,inline=back_buttons()); return
-  send(escape(title)+"\n\nТвоя ссылка для подключения:\n<code>"+escape(str(order.subscription_url))+"</code>\n\nНажми на ссылку, чтобы скопировать.\n\n📲 Установи V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n1. Скопируй ссылку выше.\n2. Открой приложение и нажми +.\n3. Добавь подписку из буфера обмена.\n4. Выбери сервер и подключись.",keyboard=False,inline=[[{"text":"📱 Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
+  send("<b>"+escape(title)+"</b>\n\nНажми «Подключиться», выбери устройство и следуй инструкции. При продлении ссылка останется прежней.\n\n🔑 <b>Твой ключ (нажми, чтобы скопировать):</b>\n<code>"+escape(str(order.subscription_url))+"</code>",keyboard=False,inline=[[{"text":"🔗 Подключиться","callback_data":"connect_menu"},{"text":"QR-код","callback_data":"subscription_qr"}],[{"text":"📖 Инструкция","callback_data":"connect_menu"}],[{"text":"Продлить","callback_data":"show_tariffs"}],[{"text":"Мои устройства","callback_data":"my_devices"}],*back_buttons()],html=True)
  def show_tariffs():
   rows=[]
   for key in ("1","3","12"):
@@ -1347,7 +1366,7 @@ def process_telegram_update(update,token):
     Thread(target=track_and_release,daemon=True).start()
   return {"ok":True}
  if callback_data=="about_vpn":
-  send("🎁 10 дней за 10 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через V2Box (iPhone) или v2RayTun / Happ (Android / Windows).",keyboard=False,inline=[[{"text":"🔑 10 дней за 10 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  send("🎁 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows).",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   answer_callback()
   return {"ok":True}
  if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
@@ -1502,8 +1521,49 @@ def process_telegram_update(update,token):
   return {"ok":True}
  if callback_data:
   answer_callback("Готовлю ссылку оплаты…") if callback_data.startswith("buy:") else answer_callback()
-  if callback_data=="claim_trial":
-   send("Пробный период FlankVPN: 10 дней за 10 ₽. Доступ активируется после подтверждения оплаты. Один пробный период на аккаунт.",keyboard=False,inline=[[{"text":"Оплатить 10 ₽","callback_data":"buy:trial:sbp"}],*back_buttons()])
+  if callback_data in ("claim_trial","buy:trial:sbp"):
+   user=bot_user(True)
+   if user.subscription_expires_at and user.subscription_expires_at>datetime.utcnow():
+    order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.subscription_url.isnot(None)).order_by(Order.id.desc()).first()
+    send_access(order,"У тебя уже есть активная подписка.")
+    return {"ok":True}
+   order=activate_free_trial(user,telegram_id)
+   if order and order.status=="active":
+    send_access(order,"🎉 Пробный доступ активирован!\n24 часа бесплатно, без карты.")
+   elif order:
+    send("Не удалось активировать доступ. Напиши в поддержку — повторно оформлять пробный период не нужно.",keyboard=False,inline=back_buttons())
+   else:
+    send("Бесплатный день доступен только один раз новым пользователям.",keyboard=False,inline=[[{"text":"Купить подписку","callback_data":"show_tariffs"}],*back_buttons()])
+  elif callback_data in ("connect_menu","connect_ios","connect_android","connect_windows","connect_mac","connect_tv","subscription_qr"):
+   user=bot_user()
+   order=Order.query.filter_by(user_id=user.id,status="active").filter(Order.subscription_url.isnot(None)).order_by(Order.id.desc()).first() if user and user.subscription_expires_at and user.subscription_expires_at>datetime.utcnow() else None
+   if callback_data=="subscription_qr":
+    if not order:
+     send("Нет действующей подписки.",keyboard=False,inline=main_buttons())
+     return {"ok":True}
+    try:
+     image=qrcode.make(order.subscription_url); out=io.BytesIO(); image.save(out,format="PNG")
+     import json
+     response=requests.post("https://api.telegram.org/bot"+token+"/sendPhoto",data={"chat_id":chat_id,"caption":"QR-код твоей подписки FlankVPN. Не передавай его посторонним.","reply_markup":json.dumps({"inline_keyboard":back_buttons()},ensure_ascii=False)},files={"photo":("flankvpn-qr.png",out.getvalue(),"image/png")},timeout=(3,10))
+     response.raise_for_status()
+     if not response.json().get("ok"): raise RuntimeError("QR delivery failed")
+     remove_previous_menu()
+    except Exception:
+     send_access(order,"QR-код не отправился — используй ссылку.")
+    return {"ok":True}
+   link_text="\n\n🔑 <b>Твоя ссылка (нажми, чтобы скопировать):</b>\n<code>"+escape(order.subscription_url)+"</code>" if order else "\n\nСначала получи подписку в главном меню."
+   if callback_data=="connect_menu":
+    send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True)
+   else:
+    platforms={
+     "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Менять регион для этих вариантов не требуется.",[("V2RC — App Store","https://apps.apple.com/ru/app/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773")]),
+     "connect_android":("📱 Android","Установи v2RayTun из Google Play.",[("v2RayTun — Google Play","https://play.google.com/store/apps/details?id=com.v2raytun.android")]),
+     "connect_windows":("💻 Windows","Скачай v2RayTun для Windows с официального сайта.",[("Скачать v2RayTun","https://v2raytun.com/")]),
+     "connect_mac":("💻 macOS","Установи OneXray или скачай v2RayTun для macOS с официального сайта.",[("OneXray — App Store","https://apps.apple.com/ru/app/id6745748773"),("v2RayTun","https://v2raytun.com/")]),
+     "connect_tv":("📺 Android TV","Установи v2RayTun на телевизор. Перенеси личную ссылку с телефона и добавь её в приложение.",[("v2RayTun — официальный сайт","https://v2raytun.com/")])}
+    title,description,downloads=platforms[callback_data]
+    buttons=[[{"text":label,"url":url}] for label,url in downloads]
+    send("<b>"+title+"</b>\n\n"+description+link_text+"\n\n1. Открой приложение.\n2. Нажми «+» или добавление подписки.\n3. Вставь URL из буфера обмена, сохрани и обнови список серверов.\n4. Выбери сервер и включи VPN. Разреши создание VPN-конфигурации, если устройство попросит.\n\nЕсли не получилось — напиши в поддержку.",keyboard=False,inline=buttons+[[{"text":"Поддержка","callback_data":"support_info"}],[{"text":"Назад","callback_data":"connect_menu"}],*back_buttons()],html=True)
   elif callback_data=="my_subscription":
    if chat.get("type")!="private": return {"ok":True}
    user=bot_user()
@@ -1567,7 +1627,7 @@ def process_telegram_update(update,token):
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
-   send("🎁 Попробуй FlankVPN на 10 дней за 10 ₽!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через V2Box (iPhone) или v2RayTun / Happ (Android / Windows).\n\nРегистрация по email не нужна. Оплата через ЮKassa.",keyboard=False,inline=[[{"text":"🔑 10 дней за 10 ₽","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+   send("🎁 Попробуй FlankVPN на 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows).\n\nРегистрация по email не нужна. Без банковской карты.",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
@@ -1773,7 +1833,16 @@ def process_telegram_update(update,token):
 def checkout():
  k=(request.form.get("tariff") or "").strip()
  if k not in TARIFFS or k=="game":
-  flash("Выбери платный тариф.","error")
+  flash("Выбери тариф.","error")
+  return redirect(url_for("dashboard"))
+ if k=="trial":
+  order=activate_free_trial(current_user)
+  if order and order.status=="active":
+   session["show_connect_guide"]=True
+   if order.email: send_subscription_email(order)
+   flash("Пробный доступ на 24 часа активирован!","success")
+  elif order: flash("Не удалось выдать доступ. Обратись в поддержку.","error")
+  else: flash("Пробный период доступен один раз новым пользователям.","error")
   return redirect(url_for("dashboard"))
  shop_id=os.getenv("YOOKASSA_SHOP_ID","").strip()
  secret_key=os.getenv("YOOKASSA_SECRET_KEY","").strip()
@@ -2804,13 +2873,15 @@ def public_subscription(token):
  return app.response_class(b"".join(chunks),headers=headers)
 
 def provision(o):
- if o.tariff_key=="trial" and (o.amount not in (10,39,50) or not o.yookassa_payment_id):
-  raise RuntimeError("Пробный период требует подтверждённой оплаты заказа.")
+ if o.tariff_key=="trial":
+  free_trial=(o.amount==0 and o.payment_method=="free" and o.requested_days==1 and not o.yookassa_payment_id)
+  legacy_paid=(o.amount in (10,39,50) and bool(o.yookassa_payment_id))
+  if not (free_trial or legacy_paid): raise RuntimeError("Некорректный пробный заказ.")
  base=os.getenv("H1_API_BASE","").rstrip("/"); token=os.getenv("H1_API_TOKEN","")
  if not base or not token: raise RuntimeError("Настройте H1_API_BASE и H1_API_TOKEN в переменных окружения.")
  h={"Authorization":"Bearer "+token,"Content-Type":"application/json"}
  tariff={"title":"Ручная подписка","months":0} if o.payment_method=="admin" else TARIFFS[o.tariff_key]
- days=int(o.requested_days or tariff.get("days",tariff["months"]*30))
+ days=int(o.requested_days or (10 if o.tariff_key=="trial" and o.amount>0 else tariff.get("days",tariff["months"]*30)))
  device_limit=int(o.requested_devices) if o.payment_method=="admin" else max(1,min(3,int(getattr(o,"requested_devices",3) or 3)))
  traffic_limit_gb=max(0,min(1000,int(getattr(o,"traffic_limit_gb",0) or 0)))
  user=db.session.get(User,o.user_id)
@@ -2984,8 +3055,8 @@ def telegram_startup_setup():
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
   ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query","chat_join_request"],"max_connections":4}),
-  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n10 дней за 10 ₽, безлимитный трафик и до 3 устройств. Подключение через V2Box (iPhone) или v2RayTun / Happ (Android / Windows). Нажми Start, чтобы начать."}),
-  ("setMyShortDescription",{"short_description":"FlankVPN — 10 дней за 10 ₽. Безлимитный трафик, до 3 устройств."})
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n1 день бесплатно, безлимитный трафик и до 3 устройств. Подключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows). Нажми Start, чтобы начать."}),
+  ("setMyShortDescription",{"short_description":"FlankVPN — 1 день бесплатно. Безлимитный трафик, до 3 устройств."})
  ]
  for attempt in range(5):
   remaining=[]
@@ -3195,9 +3266,9 @@ def lifecycle_mail_worker():
       elif not trial and not claimed and not expiry and not orders:
        age=now-row.enrolled_at
        if age>=timedelta(days=1) and not row.second_sent:
-        stage="second_sent"; subject="Твои 10 пробных дней ждут тебя"; body="Попробуй FlankVPN: 10 дней за 10 ₽."; url="https://flankvpn.ru/trial"; button="Получить 10 дней за 10 ₽"
+        stage="second_sent"; subject="Твой бесплатный день ждёт тебя"; body="Попробуй FlankVPN: 1 день бесплатно."; url="https://flankvpn.ru/trial"; button="Получить 1 день бесплатно"
        elif age>=timedelta(minutes=5) and not row.first_sent:
-        stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 10 дней за 10 ₽."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
+        stage="first_sent"; subject="Остался всего один шаг"; body="Ты создал аккаунт, но ещё не активировал VPN. Получи 1 день бесплатно."; url="https://flankvpn.ru/trial"; button="Активировать VPN"
       if not stage: continue
       response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":f"flankvpn-lifecycle-{user.id}-{stage}"},json={"from":sender,"to":[user.email],"subject":subject,"text":body+" "+url,"html":f"<h2>{subject}</h2><p>{body}</p><p><a href='{url}' style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none'>{button}</a></p>"},timeout=(3,10))
       response.raise_for_status()
