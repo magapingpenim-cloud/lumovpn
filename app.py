@@ -88,7 +88,7 @@ def send_welcome_email(user):
  if not _admin_mail_slots.acquire(blocking=False): return
  def deliver():
   try:
-   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 1 день бесплатно: https://flankvpn.ru/trial. Установи V2RC / OneXray (iPhone) или v2RayTun (Android / Windows), получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 1 день бесплатно, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 1 день бесплатно</a></p><p>Установи V2RC / OneXray (iPhone) или v2RayTun (Android / Windows), получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
+   response=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+key,"Idempotency-Key":"flankvpn-welcome-"+uid},json={"from":sender,"to":[email],"subject":"Добро пожаловать в FlankVPN!","text":"Твой аккаунт создан. Получи 1 день бесплатно: https://flankvpn.ru/trial. Установи 4net Proxy / OneXray (iPhone) или v2RayTun (Android / Windows), получи ссылку и добавь её в приложение.","html":"<h2>🐱 Добро пожаловать в FlankVPN!</h2><p>Твой аккаунт создан. Попробуй 1 день бесплатно, без банковской карты.</p><p><a style='background:#5950e5;color:white;padding:12px 20px;border-radius:8px;text-decoration:none' href='https://flankvpn.ru/trial'>Получить 1 день бесплатно</a></p><p>Установи 4net Proxy / OneXray (iPhone) или v2RayTun (Android / Windows), получи персональную ссылку и добавь её в приложение.</p>"},timeout=(3,10))
    response.raise_for_status()
   except Exception as exc:
    app.logger.warning("Welcome email failed: %s",type(exc).__name__)
@@ -1400,7 +1400,7 @@ def process_telegram_update(update,token):
     Thread(target=track_and_release,daemon=True).start()
   return {"ok":True}
  if callback_data=="about_vpn":
-  send("🎁 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows).",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+  send("🎁 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\nПодключение через 4net Proxy / OneXray (iPhone) или v2RayTun (Android / Windows).",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   answer_callback()
   return {"ok":True}
  if callback_data=="show_tariffs" or text_in in ("🌐 Тарифы","/tariffs"):
@@ -1590,7 +1590,7 @@ def process_telegram_update(update,token):
     send("<b>📖 Инструкция по подключению</b>"+link_text+"\n\nВыбери своё устройство. Установи приложение, добавь ссылку подписки и подключись.",keyboard=False,inline=[[{"text":"Android","callback_data":"connect_android"},{"text":"iPhone / iPad","callback_data":"connect_ios"}],[{"text":"Windows","callback_data":"connect_windows"},{"text":"macOS","callback_data":"connect_mac"}],[{"text":"Android TV","callback_data":"connect_tv"}],*copy_buttons(order),[{"text":"Поддержка","callback_data":"support_info"}],*back_buttons()],html=True,banner="help")
    else:
     platforms={
-     "connect_ios":("🍏 iPhone / iPad","Happ, INCY и V2Box удалены из российского App Store. Попробуй V2RC или OneXray. Для iPhone есть запасной VexVPN. Эти варианты найдены в российском App Store; доступность может меняться.",[("V2RC — App Store","https://apps.apple.com/ru/app/v2rc-%D0%BA%D0%BB%D0%B8%D0%B5%D0%BD%D1%82-vless-%D0%B8-vmess/id6748362312"),("OneXray — App Store","https://apps.apple.com/ru/app/onexray/id6745748773"),("VexVPN — iPhone","https://apps.apple.com/ru/app/vexvpn/id6815689581")]),
+     "connect_ios":("🍏 iPhone / iPad","Установи бесплатный клиент 4net Proxy или OneXray. Они принимают сторонние ссылки HTTPS и Xray JSON. NNN (только iPhone) и V2RC (с рекламой) — запасные варианты. Покупать VPN внутри приложения не нужно. Скопируй именно свою ссылку FlankVPN, выбери импорт подписки по URL, вставь её и обнови серверы.",[("4net Proxy — App Store","https://apps.apple.com/ru/app/id6813498672"),("OneXray — App Store","https://apps.apple.com/ru/app/onexray/id6745748773"),("NNN (iPhone) — App Store","https://apps.apple.com/ru/app/nnn/id6830288454"),("V2RC (с рекламой) — App Store","https://apps.apple.com/ru/app/id6748362312")]),
      "connect_android":("📱 Android","Установи v2RayTun из Google Play.",[("v2RayTun — Google Play","https://play.google.com/store/apps/details?id=com.v2raytun.android"),("Happ — официальный сайт","https://happ.info/")]),
      "connect_windows":("💻 Windows","Скачай v2RayTun для Windows с официального сайта.",[("Скачать v2RayTun","https://v2raytun.com/"),("Happ — Windows","https://github.com/Happ-proxy/happ-desktop/releases/latest")]),
      "connect_mac":("💻 macOS","Установи OneXray или скачай v2RayTun для macOS с официального сайта.",[("OneXray — App Store","https://apps.apple.com/ru/app/onexray/id6745748773"),("v2RayTun","https://v2raytun.com/")]),
@@ -1661,7 +1661,7 @@ def process_telegram_update(update,token):
   elif callback_data=="main_menu":
    welcome_menu()
   elif callback_data=="about_vpn":
-   send("🎁 Попробуй FlankVPN на 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows).\n\nРегистрация по email не нужна. Без банковской карты.",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
+   send("🎁 Попробуй FlankVPN на 1 день бесплатно!\n\n∞ Безлимитный трафик.\n📱 До 3 устройств.\n🚀 Подключение через 4net Proxy / OneXray (iPhone) или v2RayTun (Android / Windows).\n\nРегистрация по email не нужна. Без банковской карты.",keyboard=False,inline=[[{"text":"🔑 1 день бесплатно","callback_data":"claim_trial"}],[{"text":"💳 Купить подписку","callback_data":"show_tariffs"},{"text":"← Главное меню","callback_data":"main_menu"}]])
   elif callback_data=="show_tariffs":
    show_tariffs()
   elif callback_data=="support_info":
@@ -3093,7 +3093,7 @@ def telegram_startup_setup():
  api="https://api.telegram.org/bot"+token+"/"
  tasks=[
   ("setWebhook",{"url":base+"/telegram/webhook/"+secret,"drop_pending_updates":False,"allowed_updates":["message","edited_message","callback_query","chat_join_request"],"max_connections":4}),
-  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n1 день бесплатно, безлимитный трафик и до 3 устройств. Подключение через V2RC / OneXray (iPhone) или v2RayTun (Android / Windows). Нажми Start, чтобы начать."}),
+  ("setMyDescription",{"description":"🐱 Добро пожаловать в FlankVPN!\n\n1 день бесплатно, безлимитный трафик и до 3 устройств. Подключение через 4net Proxy / OneXray (iPhone) или v2RayTun (Android / Windows). Нажми Start, чтобы начать."}),
   ("setMyShortDescription",{"short_description":"FlankVPN — 1 день бесплатно. Безлимитный трафик, до 3 устройств."})
  ]
  for attempt in range(5):
