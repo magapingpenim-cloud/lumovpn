@@ -11,24 +11,11 @@ html body.home-layout main.home-main > a[href="{{ url_for('stars_giveaway') }}"]
 .fv-slide{grid-area:1/1;min-width:0;display:flex;flex-direction:column;align-items:center;padding:8px 8px 4px;opacity:0;transform:translateX(24px);transition:opacity .42s ease,transform .42s ease;pointer-events:none;visibility:hidden}
 .fv-slide.is-active{opacity:1;transform:none;pointer-events:auto;visibility:visible}
 .fv-art{width:100%;height:clamp(170px,48vw,248px);display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(ellipse at 50% 30%,#5950e52b,transparent 72%),var(--flank-ui-surface);border:1px solid var(--flank-ui-line);border-radius:24px;overflow:hidden}
-.fv-art-inner{width:min(86%,360px);height:78%;border:1px solid var(--flank-ui-line);background:var(--flank-ui-surface);border-radius:20px;box-shadow:0 12px 34px #5147d91a;display:flex;flex-direction:column;justify-content:center;padding:18px;position:relative;overflow:hidden}
-.fv-kicker{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:650;color:var(--flank-ui-muted);gap:8px}
-.fv-pill{background:#5950e51a;color:var(--flank-ui-accent);padding:5px 9px;border-radius:30px;font-size:11px;white-space:nowrap}
-.fv-giant{font-size:clamp(44px,12vw,76px);font-weight:780;line-height:1;letter-spacing:-.07em;color:var(--flank-ui-accent);margin:7px 0}
-.fv-giant small{font-size:20px;letter-spacing:-.03em}
-.fv-caption{font-size:13px;color:var(--flank-ui-muted)}
 .fv-slide h1,.fv-slide h2{font-size:clamp(27px,6.8vw,39px)!important;font-weight:780!important;line-height:1.13!important;letter-spacing:-.045em!important;text-transform:none!important;margin:17px 0 8px!important;color:var(--flank-ui-fg)!important}
 .fv-slide p{font-size:15px!important;line-height:1.5!important;margin:0 auto 6px!important;max-width:370px;color:var(--flank-ui-muted)!important;min-height:44px}
-.fv-wave{position:absolute;bottom:0;left:0;width:100%;height:55%;pointer-events:none}
-.fv-art--traffic .fv-giant{position:relative;z-index:1;margin-bottom:12px}
-.fv-device-row{display:flex;justify-content:center;align-items:center;gap:16px;margin:18px 0 12px;color:var(--flank-ui-accent)}
-.fv-device-row svg{width:48px;height:48px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.fv-mini-list{display:grid;gap:7px;margin-top:12px;text-align:left}
-.fv-mini-list span{background:var(--flank-ui-soft);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--flank-ui-fg)}
-.fv-mini-list b{display:grid;place-items:center;background:#5950e5;color:white;width:22px;height:22px;border-radius:7px;font-size:11px;flex-shrink:0}
 .fv-dots{display:flex;align-items:center;justify-content:center;gap:5px;margin:5px 0 15px}
 .fv-dot{appearance:none!important;display:grid!important;place-items:center;width:34px!important;height:32px!important;padding:0!important;border:0!important;border-radius:9px!important;background:transparent!important;cursor:pointer;box-shadow:none!important}
-.fv-dot i{display:block;width:24px;height:5px;border-radius:6px;background:var(--flank-ui-line);overflow:hidden}
+.fv-dot i{display:block;border-radius:6px;background:var(--flank-ui-line);overflow:hidden}
 .fv-dot i:after{content:"";display:block;width:100%;height:100%;background:#5950e5;border-radius:6px;transform:scaleX(0);transform-origin:left}
 .fv-dot[aria-pressed=true] i:after{transform:scaleX(1)}
 .fv-dot[aria-pressed=true] i{background:var(--flank-ui-accent)}
@@ -38,7 +25,7 @@ html body.home-layout main.home-main > a[href="{{ url_for('stars_giveaway') }}"]
 .fv-auth h2{margin:0 0 6px!important;font-size:25px!important;line-height:1.2!important;letter-spacing:-.035em!important;text-transform:none!important;color:var(--flank-ui-fg)!important}
 .fv-auth p{font-size:14px!important;line-height:1.5!important;margin:0 0 16px!important;color:var(--flank-ui-muted)!important}
 html[data-flank-theme] body .site-shell .fv-auth a.fv-action,body .fv-auth a.fv-action{display:flex!important;align-items:center;justify-content:center;gap:10px;min-height:53px;padding:12px 15px!important;border-radius:15px;text-decoration:none!important;font-size:16px;font-weight:700;line-height:1.3;box-shadow:none!important}
-html[data-flank-theme] body .site-shell .fv-auth a.fv-email,body .fv-auth a.fv-email{background:#5950e5!important;border:1px solid #5950e5!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html[data-flank-theme] body .site-shell .fv-auth a.fv-email,body .fv-auth a.fv-email{background:linear-gradient(115deg,#4836d5,#7541e5 60%,#5831c7)!important;border:1px solid #704efa!important;box-shadow:inset 0 1px #ffffff40,0 5px 12px #6236de26!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.fv-telegram{margin-top:9px;background:var(--flank-ui-soft)!important;border:1px solid var(--flank-ui-line)!important;color:var(--flank-ui-fg)!important;-webkit-text-fill-color:currentColor!important}
 .fv-action svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .fv-auth .fv-support{margin:15px 0 0!important;font-size:13px!important}
@@ -54,6 +41,55 @@ html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.f
 @media(min-width:740px){html body.home-layout .site-shell > main.home-main{padding-top:22px!important}.fv-intro{max-width:520px}.landing-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.landing-plans h2{grid-column:1/-1}.landing-plan{margin:0}.fv-auth{padding:24px}}
 @media(max-width:360px){html body.home-layout .site-shell > main.home-main{padding-left:10px!important;padding-right:10px!important}.fv-slide{padding-left:2px;padding-right:2px}.fv-auth{padding:18px 12px}.fv-device-row{gap:9px}}
 @media(prefers-reduced-motion:reduce){.fv-slide{transition:none!important}}
+
+
+/* The carousel shares a single illustration stage across both themes. */
+.fv-art{
+  background:radial-gradient(ellipse at 74% 54%,#6536df88,transparent 50%),
+    radial-gradient(ellipse at 28% 125%,#5228a1,transparent 60%),#100b21;
+  isolation:isolate;justify-content:flex-start;text-align:left;color:#fff;
+  border-color:#9c80ff70;
+  box-shadow:inset 0 1px 1px #fff3,inset 0 -10px 42px #0a011e55;
+}
+.fv-art::before{
+  content:"";position:absolute;inset:0;z-index:-2;opacity:.6;
+  background:radial-gradient(circle at 15% 29%,#f3dbff 0.7px,transparent 1.4px) 0 0/93px 79px,
+    radial-gradient(circle at 77% 52%,#c7adff 1px,transparent 1.6px) 0 0/137px 119px;
+}
+.fv-scene::after{
+  content:"";position:absolute;z-index:-1;width:78%;height:46%;right:-11%;top:27%;
+  transform:rotate(-24deg);border:1px solid #beadff54;border-radius:50%;
+  box-shadow:0 0 0 10px #baa2ff0a,0 0 0 24px #baa2ff09;
+}
+.fv-object{
+  position:absolute;width:57%;height:100%;right:0;top:0;overflow:visible;
+  filter:drop-shadow(0 12px 8px #09002285) drop-shadow(0 0 12px #945cff65);
+}
+.fv-object.fv-screens{width:52%}
+.fv-scene-copy{padding-left:5%;width:48%;position:relative}
+.fv-scene-title{font-size:clamp(23px,6.5vw,37px);font-weight:800;letter-spacing:-.046em;line-height:1.06;margin:14px 0 9px}
+.fv-scene-title span{color:#c4adff}
+.fv-scene-note{color:#e1d9fa;font-size:clamp(11px,2.8vw,14px);line-height:1.5}
+.fv-scene-note b{color:#c7aaff;margin-right:5px}
+.fv-scene-price{font-size:clamp(36px,10vw,59px)}
+.fv-scene-steps{margin-top:13px;line-height:2.1;font-weight:600}
+.fv-auth,.landing-plan{
+  background:radial-gradient(ellipse at top right,#8560ff1c,transparent 63%),var(--flank-ui-surface);
+  box-shadow:inset 0 1px #ffffff26,0 10px 28px #321d750e;
+}
+.landing-plan span{display:inline-block;color:var(--flank-ui-accent);background:#9070ff18;padding:6px 12px;border-radius:20px;font-weight:700}
+.landing-plan p{color:var(--flank-ui-muted);line-height:1.5;font-size:14px}
+.landing-plan a{display:block;text-align:center;background:#7550ff12;font-weight:650;color:var(--flank-ui-accent)}
+.landing-plan:last-child{border-color:#956aff99;background:linear-gradient(145deg,#8050ff21,#633fff08),var(--flank-ui-surface)}
+.fv-dot i{transition:width .25s;width:12px;height:6px}
+.fv-dot[aria-pressed=true] i{width:30px}
+@media(prefers-reduced-motion:no-preference){
+  .fv-carousel:not(.fv-still) .is-active .fv-object{animation:fv-float 4s ease-in-out infinite}
+  .fv-carousel:not(.fv-still) .is-active .fv-spark{animation:fv-light 3.5s linear infinite}
+  @keyframes fv-float{50%{transform:translateY(-3%) rotate(2deg)}}
+  @keyframes fv-light{to{stroke-dashoffset:-755}}
+}
+@media(prefers-reduced-motion:reduce){.fv-dot i{transition:none}}
 
 /* Keep the trial artwork inside the existing five-slide carousel. */
 .fv-art--trial{
@@ -97,12 +133,10 @@ html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.f
 .fv-trial-time small{font-size:.41em;letter-spacing:-.03em;color:#c6b6ff}
 .fv-trial-terms{font-size:clamp(12px,3vw,16px);font-weight:600;line-height:1.45;color:#ede9ff}
 .fv-trial-terms span{display:block;font-size:.84em;font-weight:500;color:#c2bad8}
-.fv-art-inner,.fv-auth,.landing-plan{box-shadow:inset 0 1px #ffffff14,0 8px 24px #3623970c}
 .fv-carousel:focus-visible{outline:2px solid var(--flank-ui-accent);outline-offset:3px;border-radius:25px}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
-  .fv-trial-cat,.fv-art-inner,.fv-action,.landing-plan{transition:transform .35s ease,box-shadow .35s ease}
+  .fv-trial-cat,.fv-action,.landing-plan{transition:transform .35s ease,box-shadow .35s ease}
   .fv-art--trial:hover .fv-trial-cat{transform:scale(1.025);transform-origin:70% 65%}
-  .fv-art:hover .fv-art-inner{transform:perspective(700px) rotateX(4deg) translateY(-3px)}
   .fv-action:hover,.landing-plan:hover{transform:translateY(-2px)}
   .landing-plan:hover{box-shadow:0 12px 30px #5344db1c}
 }
@@ -122,19 +156,112 @@ html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.f
         <h1>Первый день бесплатно</h1><p>Попробуй FlankVPN без оплаты. Подключись и проверь сам.</p>
       </article>
       <article class="fv-slide" aria-label="2 из 5" aria-hidden="true">
-        <div class="fv-art fv-art--traffic"><div class="fv-art-inner"><div class="fv-kicker"><span>Трафик</span><span class="fv-pill">Без лимита</span></div><div class="fv-giant">∞</div><svg class="fv-wave" viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fv-wave-gradient" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#5950e5" stop-opacity=".32"/><stop offset="1" stop-color="#5950e5" stop-opacity="0"/></linearGradient></defs><path d="M0 70 C48 70 52 24 99 39 S148 70 190 34 S246 45 275 21 S305 16 320 6 V90 H0Z" fill="url(#fv-wave-gradient)"/><path d="M0 70 C48 70 52 24 99 39 S148 70 190 34 S246 45 275 21 S305 16 320 6" fill="none" stroke="#5950e5" stroke-width="2.5"/></svg></div></div>
+        <div class="fv-art fv-scene">
+          <div class="fv-scene-copy">
+            <span class="fv-trial-badge">Трафик</span>
+            <div class="fv-scene-title">Без<br><span>лимита</span></div>
+            <div class="fv-scene-note">Видео, музыка<br>и звонки</div>
+          </div>
+          <svg viewBox="0 0 300 250" aria-hidden="true" class="fv-object">
+            <defs>
+              <linearGradient id="loop-metal" x2=".2" y2="1">
+                <stop stop-color="#fbfaff"/><stop offset=".12" stop-color="#ae93ff"/><stop offset=".33" stop-color="#6343ee"/><stop offset=".54" stop-color="#c295ff"/><stop offset=".72" stop-color="#7551ff"/><stop offset=".91" stop-color="#4522c6"/><stop offset="1" stop-color="#c9beff"/>
+              </linearGradient>
+              <path id="loop-path" d="M150 125 C190 66 208 59 233 68 C295 91 266 211 202 182 C163 165 124 82 87 68 C23 44 -3 162 60 183 C88 193 111 181 150 125Z"/>
+            </defs>
+            <g transform="rotate(-14 150 125)" stroke-linecap="round" fill="none">
+              <use href="#loop-path" stroke="#321490" stroke-width="39" y="8"/>
+              <use href="#loop-path" stroke="url(#loop-metal)" stroke-width="37"/>
+              <use href="#loop-path" stroke="#e3ceff" stroke-width="3" y="-12" opacity=".6"/>
+              <path d="M117 82 Q146 106 177 147" stroke="#311072" stroke-width="43" opacity=".6" transform="translate(2 12)"/>
+              <path d="M87 68 C124 82 163 165 202 182" stroke="url(#loop-metal)" stroke-width="37"/>
+              <path d="M86 54 C128 69 163 151 203 169" stroke="#f4d8ff" stroke-width="3" opacity=".7"/>
+              <use class="fv-spark" href="#loop-path" stroke="#fff" stroke-width="4" stroke-dasharray="25 730" y="-10"/>
+            </g>
+          </svg>
+        </div>
         <h2>Трафик без лимита</h2><p>Смотри видео, общайся и работай без подсчёта гигабайтов на безлимитном тарифе.</p>
       </article>
       <article class="fv-slide" aria-label="3 из 5" aria-hidden="true">
-        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Одна подписка</span><span class="fv-pill">До 3 устройств</span></div><div class="fv-device-row"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M13 5h6M14 26h4"/></svg><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="4" width="22" height="17" rx="2"/><path d="M2 25h28l-2 2H4z"/></svg><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="20" rx="3"/><path d="M11 29h10m-5-4v4"/></svg></div><div class="fv-caption">Телефон · Компьютер · ТВ</div></div></div>
+        <div class="fv-art fv-scene">
+          <div class="fv-scene-copy">
+            <span class="fv-trial-badge">Одна подписка</span>
+            <div class="fv-scene-title">До 3<br><span>устройств</span></div>
+            <div class="fv-scene-note">Телефон · ПК · ТВ</div>
+          </div>
+          <svg viewBox="0 0 300 250" aria-hidden="true" class="fv-object fv-screens">
+            <defs>
+              <linearGradient id="screen-glass" x2=".7" y2="1"><stop stop-color="#271063"/><stop offset=".48" stop-color="#5431ce"/><stop offset=".7" stop-color="#bd95ff"/><stop offset="1" stop-color="#4232c6"/></linearGradient>
+              <linearGradient id="screen-frame"><stop stop-color="#8271bc"/><stop offset=".55" stop-color="#f1eaff"/><stop offset="1" stop-color="#7b5eb6"/></linearGradient>
+              <path id="fv-mark" d="M0 18 8 5 Q11 0 18 0 H55 L49 11 Q46 16 39 16 H11Z M-9 44 0 28 Q3 22 10 22 H42 L36 32 Q33 38 24 38 H6Z" fill="white"/>
+            </defs>
+            <g transform="translate(78 51) skewY(-9)">
+              <path d="M77 107 H112 L116 134 H137 V139 H54 V134 H73Z" fill="url(#screen-frame)"/>
+              <rect width="193" height="117" rx="10" fill="#191039" stroke="url(#screen-frame)" stroke-width="4"/>
+              <rect x="6" y="6" width="181" height="104" rx="5" fill="url(#screen-glass)"/>
+              <use href="#fv-mark" transform="translate(76 37)"/>
+            </g>
+            <g transform="translate(26 86) skewY(9)">
+              <rect width="151" height="96" rx="8" fill="#18132c" stroke="url(#screen-frame)" stroke-width="3"/>
+              <rect x="5" y="5" width="141" height="86" rx="4" fill="url(#screen-glass)"/>
+              <use href="#fv-mark" transform="translate(61 33) scale(.68)"/>
+              <path d="M0 96H151L173 105V110H17L-8 101V96Z" fill="#8a72c0"/><path d="M-8 96H151L173 105H17Z" fill="url(#screen-frame)"/>
+            </g>
+            <g transform="translate(201 118) rotate(-9)">
+              <rect width="53" height="102" rx="11" fill="#160e31" stroke="url(#screen-frame)" stroke-width="3"/>
+              <rect x="4" y="4" width="45" height="94" rx="8" fill="url(#screen-glass)"/>
+              <rect x="17" y="6" width="19" height="5" rx="3" fill="#170e30"/>
+              <use href="#fv-mark" transform="translate(17 42) scale(.42)"/>
+            </g>
+          </svg>
+        </div>
         <h2>На твоих устройствах</h2><p>Используй одну подписку на телефоне, компьютере или телевизоре.</p>
       </article>
       <article class="fv-slide" aria-label="4 из 5" aria-hidden="true">
-        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Подключение</span><span class="fv-pill">3 простых шага</span></div><div class="fv-mini-list"><span><b>1</b> Установи приложение</span><span><b>2</b> Добавь свою ссылку</span><span><b>3</b> Подключись</span></div></div></div>
+        <div class="fv-art fv-scene">
+          <div class="fv-scene-copy">
+            <span class="fv-trial-badge">3 шага</span>
+            
+            <div class="fv-scene-note fv-scene-steps"><b>01</b> Установи<br><b>02</b> Добавь ссылку<br><b>03</b> Подключись</div>
+          </div>
+          <svg viewBox="0 0 300 250" aria-hidden="true" class="fv-object">
+            <defs>
+              <linearGradient id="power-ring" x2=".6" y2="1"><stop stop-color="white"/><stop offset=".27" stop-color="#a981ff"/><stop offset=".56" stop-color="#4930ae"/><stop offset=".82" stop-color="#26105a"/><stop offset="1" stop-color="#9272ff"/></linearGradient>
+              <radialGradient id="power-core" cx=".34" cy=".1" r=".95"><stop stop-color="#bfa2ff"/><stop offset=".49" stop-color="#7043ff"/><stop offset="1" stop-color="#331382"/></radialGradient>
+            </defs>
+            <g transform="translate(155 116) rotate(13) scale(.94 1)">
+              <circle cy="13" r="94" fill="url(#power-ring)" stroke="#9d80ff"/>
+              <circle r="94" fill="#261052" stroke="url(#power-ring)" stroke-width="6"/>
+              <circle r="85" stroke="#b29cff" stroke-width="3" fill="none"/>
+              <circle r="77" fill="url(#power-core)" stroke="#bea0ff" stroke-width="2"/>
+              <path d="M-26 -30 A41 41 0 1 0 26 -30 M0 -46 V1" stroke="#fff" stroke-width="12" stroke-linecap="round" fill="none"/>
+            </g>
+          </svg>
+        </div>
         <h2>Подключиться просто</h2><p>Персональная ссылка и инструкции для iPhone, Android, Windows и macOS.</p>
       </article>
       <article class="fv-slide" aria-label="5 из 5" aria-hidden="true">
-        <div class="fv-art"><div class="fv-art-inner"><div class="fv-kicker"><span>Личная подписка</span><span class="fv-pill">1 месяц</span></div><div class="fv-giant">249 <small>₽</small></div><div class="fv-caption">Оплата через СБП · ЮKassa</div></div></div>
+        <div class="fv-art fv-scene">
+          <div class="fv-scene-copy">
+            <span class="fv-trial-badge">Подписка</span>
+            <div class="fv-scene-title fv-scene-price">249 <span>₽</span></div>
+            <div class="fv-scene-note">За один месяц<br>СБП · ЮKassa</div>
+          </div>
+          <svg viewBox="0 0 300 250" aria-hidden="true" class="fv-object">
+            <defs><linearGradient id="fv-credit" x2="1" y2="1"><stop stop-color="#f0e4ff"/><stop offset=".2" stop-color="#bd9aff"/><stop offset=".56" stop-color="#6940ed"/><stop offset="1" stop-color="#301784"/></linearGradient></defs>
+            <g transform="translate(43 40) rotate(9 110 70)">
+              <rect width="220" height="142" rx="20" fill="#24165b" stroke="#c9b9ff" stroke-width="2"/><path d="M0 37H220" stroke="#9773fa" stroke-width="23"/>
+            </g>
+            <g transform="translate(30 72) rotate(-13 110 70)">
+              <rect y="6" width="225" height="142" rx="20" fill="#4323b3" stroke="#9760ff"/>
+              <rect width="225" height="142" rx="20" fill="url(#fv-credit)" stroke="#ddcfff" stroke-width="2"/>
+              <path d="M104 142Q102 20 224 27M94 142Q90 12 219 17M114 142Q111 33 224 38" fill="none" stroke="#ffffff38" stroke-width="2"/>
+              <rect x="21" y="39" width="37" height="27" rx="6" fill="#fff2c8"/><path d="M33 39V66M46 39V66M21 52H33M46 52H58" stroke="#ce9f62"/>
+              <path d="M26 110H114" stroke="#ede5ff" stroke-width="7" stroke-dasharray="1 11" stroke-linecap="round"/>
+              <use href="#fv-mark" transform="translate(172 90) scale(.68)"/>
+            </g>
+          </svg>
+        </div>
         <h2>Удобное продление</h2><p>Выбери срок, оплати подписку и пользуйся прежней ссылкой.</p>
       </article>
     </div>
@@ -175,6 +302,7 @@ html[data-flank-theme] body .site-shell .fv-auth a.fv-telegram,body .fv-auth a.f
    schedule();
  }
  function pauseState(){
+   root.classList.toggle('fv-still',paused);
    pause.textContent=paused?'▶':'Ⅱ';
    pause.setAttribute('aria-pressed',String(paused));
    pause.setAttribute('aria-label',paused?'Возобновить перелистывание':'Остановить автоматическое перелистывание');
